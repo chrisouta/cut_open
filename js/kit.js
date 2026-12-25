@@ -186,7 +186,7 @@ export function buildAll(scene) {
     const d = fac(b.name), n = b.m.length / 16;
     kinds.add(b.name); stats.props += n; stats.tris += n * d.tris;
     const mesh = new THREE.InstancedMesh(d.geo, d.big ? matBig : d.cull ? matProp : matKit, n);
-    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(b.m), 16);
+    mesh.name = b.name; mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(b.m), 16);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(b.c), 3);
     mesh.customDepthMaterial = d.big ? depthBig : d.cull ? depthProp : depthKit;
     mesh.castShadow = d.shadow && !d.lod; mesh.receiveShadow = true;

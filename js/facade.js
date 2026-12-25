@@ -34,3 +34,11 @@ def('fcScaf', b => { for (const x of [-3, -1, 1, 3]) for (const z of [.3, 1.4]) 
 // two people washing the windows on a cradle; one crew painting on a scaffold
 export function cradle(c, x, y, z, role, where, notes) { c.force('fcCradle', x, y, z, 0); c.who(role, x - .8, y + .1, z + .45, { act: 'scrub', yaw: PI, tool: 'brush', where, note: notes[0] || '' }); c.who(role, x + .5, y + .1, z + .45, { act: 'wave', yaw: 0, tool: '', where, note: notes[1] || '' }); }
 export function scaffold(c, x, z, role, where, notes) { c.force('fcScaf', x, 0, z, 0); [[-2, 1.86], [1.6, 5.66], [-1, 7.56]].forEach(([d, y], i) => c.who(role, x + d, y, z + .8, { act: i === 1 ? 'eat' : 'work', yaw: i === 1 ? 0 : PI, tool: i === 1 ? 'mug' : 'brush', where, note: notes[i] || '' })); }
+
+// ---- round shells ----
+const SK2 = ['#c98a5a', '#8a5a3a', '#e8b890', '#5a3a28'];
+// somebody behind a round window: p the middle, n outward, u up along the wall
+export const peep = (b, p, n, u, k, o = {}) => { const q = (a, d) => [p[0] + u[0] * a + n[0] * d, p[1] + u[1] * a + n[1] * d, p[2] + u[2] * a + n[2] * d], h = q(.06, .05), s = q(-.34, .02); b.sph(.17, ...h, SK2[k % 4], { seg: 7 }); b.sph(.18, h[0] - n[0] * .05, h[1] + .05, h[2] - n[2] * .05, HAIR[(k * 5 + 2) % 6], { seg: 6 }); b.sph(.3, ...s, SHIRT[(k * 7 + 1) % 6], { seg: 7, sy: .75 }); if (o.wave) { const a = q(-.2, .14), e = q(.22, .16); b.bar([a[0] + .24, a[1], a[2]], [e[0] + .42, e[1], e[2]], .05, SK2[k % 4], { seg: 4 }); } };
+// a drum lying along x: a point on it, a thing fixed to it, a line of handrail
+export function drum(c, r, cy = 0) { const P = (x, y, o = 0) => { const h = Math.asin(Math.max(-1, Math.min(1, (y - cy) / r))); return [x, cy + Math.sin(h) * (r + o), Math.cos(h) * (r + o)]; }, N = y => { const h = Math.asin((y - cy) / r); return [[0, Math.sin(h), Math.cos(h)], [0, Math.cos(h), -Math.sin(h)], h]; };
+  return { P, N, fix: (x, y, o, f) => { const m = c.build(f); m.position.set(...P(x, y, o)); m.rotation.x = -N(y)[2]; }, rail: (b, x0, x1, y, col = '#e6b81f') => { b.bar(P(x0, y, .28), P(x1, y, .28), .04, col, { seg: 5 }); const n = Math.max(1, Math.round((x1 - x0) / 1.6)); seq(n + 1, i => { const x = x0 + (x1 - x0) * i / n; b.bar(P(x, y, 0), P(x, y, .28), .03, col, { seg: 4 }); }); } }; }
