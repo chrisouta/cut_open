@@ -32,19 +32,21 @@ export const SOIL = (a, b, h = 1.6, finds = 1) => `{${NZ}vec2 P=vF.xy;float fw=m
 export const STONE = (a, b, w = 1.2, h = .6, k = .3) => `{${NZ}float r=floor(vF.y/${h.toFixed(2)});vec2 u=vec2(vF.x/${w.toFixed(2)}+.5*mod(r,2.)+.13*h1(vec2(r,2.)),vF.y/${h.toFixed(2)});vec3 c=mix(${v3(a)},${v3(b)},h1(floor(u)));c*=.94+.10*n1;c*=1.-${k.toFixed(2)}*max(ln(u.x,.03),ln(u.y,.05));diffuseColor.rgb=c;}`;
 export const RUBBLE = (a, b) => `{${NZ}vec2 u=vF.xy*vec2(2.3,3.1);vec2 g=floor(u+vec2(.5*mod(floor(u.y),2.),0.));vec2 f=fract(u+vec2(.5*mod(floor(u.y),2.),0.))-.5;f+=(vec2(h1(g),h1(g+5.))-.5)*.25;float d=length(f*vec2(1.,1.15));vec3 c=mix(${v3(a)},${v3(b)},h1(g+2.));c=mix(vec3(.62,.58,.50),c,smoothstep(.50,.40,d));c*=.92+.12*n1;diffuseColor.rgb=c;}`;
 
+// the section of the model on show, so that extras can carve more rooms into it
+export const NOW = { G: null };
 // one plane of the model: X half length, y from Y0 to Y1, front edge ZF, S pixels a metre
 export function section(id, { X, Y0, Y1, ZF, S = 7 }) {
   const cv = document.createElement('canvas'), cx = cv.getContext('2d'), uMap = { tMap: { value: null } }, UC = `min(uCut,${ZF.toFixed(2)})`, f = v => v.toFixed(3); let tex = null, dirty = false;
   const enc = (z0, z1) => `rgb(${Math.round(clamp((z1 + 10) / 60, 0, 1) * 255)},${Math.round(clamp(-z0 / 60, 0, 1) * 255)},255)`, qx = x => (x + X) * S, qy = y => cv.height - (y - Y0) * S;
-  const G = { UC, X, ZF,
-    begin() { cv.width = Math.round(X * 2 * S); cv.height = Math.round((Y1 - Y0) * S); cx.fillStyle = '#000'; cx.fillRect(0, 0, cv.width, cv.height); tex?.dispose(); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; uMap.tMap.value = tex; },
+  const G = { UC, X, ZF, Y0, Y1, S, cv, outs: [],
+    begin() { NOW.G = G; G.outs = []; cv.width = Math.round(X * 2 * S); cv.height = Math.round((Y1 - Y0) * S); cx.fillStyle = '#000'; cx.fillRect(0, 0, cv.width, cv.height); tex?.dispose(); tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = false; tex.minFilter = tex.magFilter = THREE.LinearFilter; uMap.tMap.value = tex; },
     // an opening from z0 (back) to z1 (front)
     hole(x0, y0, x1, y1, z0 = -4, z1 = 4) { cx.fillStyle = enc(z0, z1); cx.fillRect(qx(x0), qy(y1), (x1 - x0) * S, (y1 - y0) * S); if (tex) tex.needsUpdate = true; },
     holeP(p, z0 = -4, z1 = 4) { cx.fillStyle = enc(z0, z1); cx.beginPath(); p.forEach(([x, y], i) => i ? cx.lineTo(qx(x), qy(y)) : cx.moveTo(qx(x), qy(y))); cx.fill(); if (tex) tex.needsUpdate = true; },
     // a paint for the cut face; col is GLSL that sets diffuseColor.rgb from vF
     face: (n, col, k = 0, o = {}) => patch(std(.95), { hull: 1, id: id + n, noclip: 1, uniforms: uMap, fHead: 'uniform sampler2D tMap;' + (o.head || ''), vBegin: `vec3 transformed=vec3(position.xy,${UC}-.02+${k.toFixed(3)});`, fColor: `{if(vF.y>uTop)discard;vec3 q=texture2D(tMap,vec2((vF.x+${f(X)})/${f(X * 2)},(vF.y-(${f(Y0)}))/${f(Y1 - Y0)})).rgb;if(q.b>.5){q/=q.b;if(uCut<q.x*60.-10.&&uCut>-q.y*60.)discard;}}` + col }),
     // the sheet itself: an outline in x, y, there while the cut lies between za and zb
-    sheet(s, pts, mat, za = -999, zb = 999) { const m = mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])))), mat, s, { shadow: false }); m.frustumCulled = false; moving.push(() => { const c = Math.min(U.uCut.value, ZF); m.visible = c > za && c <= zb; }); return m; },
+    sheet(s, pts, mat, za = -999, zb = 999) { G.outs.push([pts, za, zb]); const m = mesh(new THREE.ShapeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])))), mat, s, { shadow: false }); m.frustumCulled = false; moving.push(() => { const c = Math.min(U.uCut.value, ZF); m.visible = c > za && c <= zb; }); return m; },
     // a room carved out of the solid
     carve(x0, x1, y, h, name, o = {}) { const z0 = o.z0 ?? -4, z1 = o.z1 ?? 4; G.hole(x0, y, x1, y + h, z0, z1); return R(o.deck || 'G', x0, x1, z0, z1, name, { y, h, zone: 'M', dress: false, ...o }); }
   };
