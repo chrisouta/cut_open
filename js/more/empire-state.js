@@ -1,0 +1,11 @@
+// The Empire State Building's second helping: water coolers, hat stands, ticker tape, window cleaners and very brave pigeons.
+import { PI, H, T, M, WD, WD2, DK, seq, D } from '../props5.js';
+import '../props6.js';
+D('ofPigeo', b => { b.rod(.02, 1.4, 0, .1, 0, 'x', '#8d959a', { seg: 4 }); seq(5, i => { b.sph(.07, -.55 + i * .27, .2, 0, ['#8a929c', '#a8b0b8', '#6a727c'][i % 3], { sx: 1.4, seg: 6 }); b.sph(.04, -.48 + i * .27, .3, 0, '#4a6a62', { seg: 5 }); }); });
+D('ofHotdg', b => { b.box(1.3, .7, .7, 0, .3, 0, '#c9d2d6', M); for (const z of [-.36, .36]) b.cyl(.28, .28, .06, -.3, .28, z, DK, { rx: H, mid: 1, seg: 12 }); b.cyl(.02, .02, 1.5, .3, 1, 0, '#8d959a'); seq(8, i => b.box(.46, .03, .66, .3 + Math.cos(i * .785) * .44, 2.42, Math.sin(i * .785) * .44, i % 2 ? '#e8b81f' : '#c0392b', { ry: -i * .785, rz: -.3 })); seq(4, i => { b.box(.07, .05, .22, -.45 + i * .16, 1.0, .1, '#e0b070'); b.box(.03, .03, .26, -.45 + i * .16, 1.04, .1, '#a8402a'); }); b.box(.5, .2, .01, -.1, .6, .36, '#fbfaf5'); });
+export default c => {
+  const { fill, scatter, folk } = c, CL = ['#c0392b', '#2f4a6a', '#e8b04a', '#3a6a4a']; c.zone = 'O';
+  scatter(['ofHotdg', 'zDog', 'zBike', 'fBenchW', 'ofHotdg', 'zPotF', 'ofPigeo', 'zLampO'], [69, 74], [-55, 46], () => .05, 26, { tint: CL }); scatter(['ofHotdg', 'zDog', 'ofPigeo', 'zPotF', 'trLugg', 'fBenchW'], [-30, 74], [31, 33.4], () => .05, 26, { tint: CL }); scatter(['ofPigeo', 'zPotF', 'fBenchW', 'trLugg'], [-14, 14], [-14, -8], () => 320, 9, { tint: CL });
+  { const at = [[-52, 44], [-33, 70], [30, 62], [44, 40]]; for (const [x, y] of at) c.force('ofClean', x, y, 34.2 - (y > 60 ? 6 : 0), 0); }
+  c.zone = 'M'; fill(/office|Insurance|Engineering|agents|attorneys|department|Import|News|Law|Architects|Travel|Mail/i, ['ofCool', 'ofPaper', 'ofHats', 'ofTicker', 'fPlantB', 'ofPaper'], .13, { ry: 0, tint: CL }); fill(/showroom|wear|Lunch|Restaurant|Bank|Lobby/i, ['ofHats', 'liTea', 'fPlantB', 'trLugg', 'ofCool'], .2, { ry: 0, tint: CL }); fill(/President|Board|Executive/, ['liGram', 'ofHats', 'ofTicker', 'liTea', 'fPlantB'], .16, { ry: 0, tint: CL }); fill(/let|switchboard|exchange|pool/i, ['ofCool', 'nyMop', 'ofPaper', 'zPiles'], .14, { ry: 0, tint: CL }); fill(/Basement|boiler|pump|Workshop|store/i, ['wkValve', 'wkGaugeP', 'zCrate', 'nyMop', 'zRat'], .25, { ry: 0, tint: CL });
+};
