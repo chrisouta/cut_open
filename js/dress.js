@@ -121,7 +121,7 @@ export function dressAll(scene, id, conf = {}, more = null, form = {}, world = n
   const grid = new Grid(); eachBox(scene, (...q) => grid.add(...q));
   const path = p => { const L = Math.hypot(p.to[0] - p.x, p.to[2] - p.z), n = Math.max(1, Math.ceil(L)); for (let i = 0; i <= n; i++) { const k = i / n, x = lerp(p.x, p.to[0], k), y = lerp(p.y, p.to[1], k), z = lerp(p.z, p.to[2], k); grid.add(x - .32, y, z - .32, x + .32, y + 1.85 * p.scale, z + .32); if (L < .1) break; } };
   for (const p of people) path(p);
-  if (more) { const at = people.length; more(Object.assign(helper(scene, grid), { ground: form.ground })); settle(); for (let i = at; i < people.length; i++) path(people[i]); }
+  if (more) { const at = people.length; try { more(Object.assign(helper(scene, grid), { ground: form.ground })); } catch (e) { console.error(e); } settle(); for (let i = at; i < people.length; i++) path(people[i]); }
   if (world?.draft && SEA[id] !== null) seaLife(helper(scene, grid), world, form.hb || (() => 0), SEA[id]);
   if (base === null || base === undefined) return;
   const list = rooms.filter(r => r.o && !r.o.bare && r.h > 1.9 && r.L > 1.6 && r.D > 1.5);
