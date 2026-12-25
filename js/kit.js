@@ -36,11 +36,13 @@ export class B {
     else this.bb.push(q);
     return this;
   }
+  // finer copies of round things, for close-up figures
+  sg(n) { return this.q ? Math.min(28, Math.round(n * this.q)) : n; }
   // box sits ON y (bottom), centred on x, z
   box(w, h, d, x, y, z, col, o = {}) { return this.add(unitBox, col, x, y + h / 2, z, { ...o, sx: w, sy: h, sz: d }); }
   // cylinder standing on y; r2 = bottom radius
   cyl(r1, r2, h, x, y, z, col, o = {}) {
-    const s = o.seg || 8, op = !!o.open;
+    const s = this.sg(o.seg || 8), op = !!o.open;
     const g = cached(`c${r1.toFixed(3)},${r2.toFixed(3)},${h.toFixed(3)},${s},${op}`, () => new THREE.CylinderGeometry(r1, r2, h, s, 1, op));
     return this.add(g, col, x, y + (o.mid ? 0 : h / 2), z, o);
   }
@@ -52,12 +54,12 @@ export class B {
   bar(a, b, r, col, o = {}) {
     const d = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]), L = d.length();
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    const g = cached(`u${o.seg || 5}`, () => new THREE.CylinderGeometry(1, 1, 1, o.seg || 5, 1));
+    const sg = this.sg(o.seg || 5), g = cached(`u${sg}`, () => new THREE.CylinderGeometry(1, 1, 1, sg, 1));
     const m = new THREE.Matrix4().compose(new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, new THREE.Vector3(r, L, r));
     return this.addM(g, col, m, { ...o, line: [a, b, r] });
   }
   sph(r, x, y, z, col, o = {}) {
-    const g = cached(`s${o.seg || 8},${o.half ? 1 : 0}`, () => new THREE.SphereGeometry(1, o.seg || 8, Math.max(4, (o.seg || 8) * .6 | 0), 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI));
+    const sg = this.sg(o.seg || 8), g = cached(`s${sg},${o.half ? 1 : 0}`, () => new THREE.SphereGeometry(1, sg, Math.max(4, sg * .6 | 0), 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI));
     return this.add(g, col, x, y, z, { ...o, sx: r * (o.sx || 1), sy: r * (o.sy || 1), sz: r * (o.sz || 1) });
   }
   tor(r, t, x, y, z, col, o = {}) {

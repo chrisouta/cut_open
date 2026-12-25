@@ -123,6 +123,7 @@ export let GLSL_COMMON = '';
 const PATTERNS = /* glsl */`
 float ln(float v,float w){float f=fwidth(v);float d=abs(fract(v-.5)-.5);return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.-f*2.2,0.,1.);}
 float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+float hs(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);float a=mix(mix(h1(i),h1(i+vec2(1.,0.)),f.x),mix(h1(i+vec2(0.,1.)),h1(i+vec2(1.,1.)),f.x),f.y);return clamp((a-.5)*1.35+.5,0.,1.);}
 // pattern: q = metres across the face, sz = face size, a/b = the two colours
 vec3 pattern(float id,vec2 q,vec2 sz,vec3 a,vec3 b){
   float fw=max(fwidth(q.x),fwidth(q.y));

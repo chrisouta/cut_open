@@ -10,7 +10,7 @@ import { moving, tick, resolve } from './navy.js';
 import { section, stoneBox, land, turf, SOIL, PAVE, matSide, std } from './solid.js';
 
 const PI = Math.PI, H = PI / 2, ME = { metal: .7 }, CUT = .3, X = 70, ZF = 13, ZB = -40, YB = -7, Z = { zone: 'M' }, ZO = { zone: 'O' }, FB = -5.6, FF = 6.4, FH = 2.78, G0 = 3.3;
-const G = section('kw', { X, Y0: YB, Y1: 42, ZF, S: 14 }), con = (n, a, b) => G.face(n, `{${'float n1=h1(floor(vF.xy*2.3)),n2=h1(floor(vF.xy*.6));'}vec3 c=mix(vec3(${a}),vec3(${b}),n2);c*=.93+.1*n1;float st=h1(vec2(floor(vF.x*3.),2.));c=mix(c,c*vec3(.7,.66,.6),step(.8,st)*.5);diffuseColor.rgb=c;}`, .004), CON = [con('a', '.66,.64,.60', '.58,.56,.52'), con('b', '.70,.65,.57', '.61,.57,.50'), con('c', '.60,.62,.61', '.53,.55,.54')], mSoil = G.face('g', SOIL([.42, .36, .29], [.50, .44, .35], 1.4));
+const G = section('kw', { X, Y0: YB, Y1: 42, ZF, S: 14 }), con = (n, a, b) => G.face(n, `{${'float n1=hs(vF.xy*2.3),n2=hs(vF.xy*.6);'}vec3 c=mix(vec3(${a}),vec3(${b}),n2);c*=.93+.1*n1;float st=h1(vec2(floor(vF.x*3.),2.));c=mix(c,c*vec3(.7,.66,.6),step(.8,st)*.5);diffuseColor.rgb=c;}`, .004), CON = [con('a', '.66,.64,.60', '.58,.56,.52'), con('b', '.70,.65,.57', '.61,.57,.50'), con('c', '.60,.62,.61', '.53,.55,.54')], mSoil = G.face('g', SOIL([.42, .36, .29], [.50, .44, .35], 1.4));
 const OUTC = ['#b9b2a4', '#a9b0ae', '#c2b6a0', '#b0a79a', '#9fa8a4', '#bfae9a'];
 
 // ---- things in and on the flats ----

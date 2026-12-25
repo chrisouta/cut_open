@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { E } from './world.js';
 import { put, one, slab, setZone, setOneMat, matOut, matKit, def } from './kit.js';
 import './props2.js';
-import './props3.js';
+import { trunk, crown } from './props3.js';
 import { person } from './people.js';
 import { setPlan, topUp, R, rooms, F, W, L } from './plan.js';
 import { hb, clamp, lerp, rnd, rr, pick, patch, lightRoom, U, M } from './core.js';
@@ -33,7 +33,7 @@ def('mill', b => { b.box(.8, .18, 1.8, 0, 0, 0, '#33383d'); b.box(.6, .03, 1.6, 
 def('rider', b => { b.tor(.5, .16, 0, .16, 0, '#fff', { tint: 1, rx: H, seg: 14 }); b.box(.34, .55, .26, -.15, .2, 0, '#2f8fd0'); b.sph(.14, -.2, .9, 0, '#e0b090', { seg: 6 }); b.box(.7, .13, .3, .35, .3, 0, '#c98f6c'); for (const z of [-.24, .24]) b.bar([-.15, .7, z], [.1, 1.05, z * 1.8], .05, '#e0b090', { seg: 5 }); }, { cull: false });
 def('chorse', b => { b.rod(.22, .8, 0, .8, 0, 'x', '#fff', { tint: 1, seg: 8 }); b.bar([.35, .9, 0], [.62, 1.3, 0], .13, '#fff', { tint: 1 }); b.sph(.15, .72, 1.34, 0, '#fff', { tint: 1, sx: 1.6, seg: 7 }); for (const x of [-.3, .3]) for (const z of [-.1, .1]) b.bar([x, .7, z], [x * 1.7, .2, z], .05, '#fff', { tint: 1 }); b.box(.4, .1, .4, 0, 1.0, 0, '#c1202c'); b.cyl(.035, .035, 3, 0, 0, 0, GOLD, ME); }, { cull: false });
 def('diesel', b => { b.box(11, 2.6, 2.6, 0, .6, 0, '#5f8f86'); b.box(11.4, .6, 3, 0, 0, 0, '#3f4a50'); for (let i = 0; i < 8; i++) for (const z of [-.75, .75]) { b.box(.95, .8, .9, -4.6 + i * 1.25, 3.2, z, '#8fa8a0', { rx: z * .4 }); b.cyl(.14, .14, .4, -4.6 + i * 1.25, 4.0, z * 1.2, '#c9d0d3', { ...ME, seg: 7 }); } b.rod(.5, 10.6, -.1, 4.7, 0, 'x', '#c9b27a', { seg: 10 }); b.cyl(1.0, 1.0, 1.6, 5.9, 3.6, 0, '#8d959a', { ...ME, seg: 14 }); b.rod(1.5, 3.8, 7.9, 1.9, 0, 'x', '#d9822f', { seg: 18 }); for (let i = 0; i < 8; i++) b.box(.8, .7, .08, -4.6 + i * 1.25, 1.2, 1.32, '#4a7068'); });
-def('treeb', b => { b.cyl(.13, .2, 2.4, 0, 0, 0, '#6d5038', { seg: 7 }); for (const [x, y, z, r] of [[0, 3.4, 0, 1.3], [.8, 2.9, .3, .9], [-.8, 3.0, -.2, 1.0], [.1, 2.8, .8, .8], [0, 4.3, -.2, .8]]) b.sph(r, x, y, z, '#fff', { tint: 1, seg: 7 }); }, { cull: false });
+def('treeb', b => { trunk(b, 2.5, .2, .13, '#6d5038'); for (const [x, y, z, rx, n, k] of [[0, 3.4, 0, 1.35, 26, 1], [.8, 2.9, .3, .9, 12, 4], [-.8, 3.0, -.2, 1.0, 12, 7], [0, 4.2, -.2, .85, 12, 3]]) crown(b, x, y, z, rx, rx * .85, n, '#a0a0a0', '#ffffff', { seed: k, t: { tint: 1 } }); }, { cull: false });
 
 const pp = (role, x, y, z, act, where, note = '', o = {}) => person(role, x, y + .04, z, { act, where, note, yaw: 0, ...o, to: o.to ? [o.to[0], (o.to[2] ?? y) + .04, o.to[1]] : undefined }), zone = (name, x0, x1, y, h, z0, z1) => rooms.push({ deck: '', x0, x1, z0, z1, y, h, name, open: 1 });
 const GU = ['trav', 'travw', 'travw', 'trav', 'kid'], EV = ['gala', 'galaw', 'galaw', 'gala'], SUN = ['sunm', 'sunw', 'sunw', 'sunm', 'sunk'];

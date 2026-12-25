@@ -440,10 +440,10 @@ export const ROLE = {
 const SKIN = ['#e8bd9c', '#dba987', '#f0cbae', '#c98f6c', '#e3b390', '#d49f7c', '#8a5a3e'];
 const HAIR = ['#2b1d14', '#4a3018', '#6d4a26', '#1b1613', '#8c6a3c', '#777069', '#a5563a'];
 
-function figure(body, hat, extra, tool) {
+function figure(body, hat, extra, tool, fine) {
   const b = new B(), sk = body === 'dress', w = body === 'woman' || sk, robe = body === 'robe', tun = body === 'tunic', kilt = body === 'kilt', up = kilt ? 2 : 0;
   const P = (part, slot, f) => { b.extra = [part, slot]; f(); };
-  const c4 = 4;
+  const c4 = 4; if (fine) b.q = 2;
   // head
   P(1, 2, () => { b.sph(.1, 0, 1.615, .005, '#fff', { seg: 7, sy: 1.18 }); b.cyl(.045, .05, .1, 0, 1.45, 0, '#fff', { seg: 5 }); b.box(.025, .035, .03, 0, 1.59, .1, '#fff'); });
   P(1, 5, () => { if (hat !== 'toque') b.sph(.108, 0, 1.635, -.018, '#fff', { seg: 7, half: 1 }); if (hat === 'long' || hat === 'bob') { b.sph(.117, 0, 1.63, -.025, '#fff', { seg: 7 }); b.box(.2, hat === 'long' ? .26 : .13, .07, 0, hat === 'long' ? 1.36 : 1.49, -.075, '#fff'); } else if (w || hat === 'bun') { b.sph(.115, 0, 1.63, -.03, '#fff', { seg: 7 }); b.sph(.06, 0, 1.71, -.07, '#fff', { seg: 6 }); } if (extra === 'beard') b.sph(.075, 0, 1.54, .05, '#fff', { seg: 6 }); });
@@ -543,6 +543,8 @@ function figure(body, hat, extra, tool) {
     }
     if (extra === 'apron') { P(4, c4, () => b.box(.17, .42, .02, -.085, .5, .095, '#fdfcf6')); P(5, c4, () => b.box(.17, .42, .02, .085, .5, .095, '#fdfcf6')); }
   }
+  if (fine) closeUp(b, P, body, hat, extra, { w, sk, robe, tun, kilt, up });
+  b.q = 0;
   // tools: part 11 hangs from the right hand, 13 rides on the torso, 14 stays with the feet
   const hx = w ? .175 : .215;
   if (tool === 'shovel') P(13, c4, () => { b.bar([-.18, 1.16, .3], [.1, .5, .92], .018, '#a07a48'); b.box(.26, .03, .32, .14, .4, 1.04, '#8a9196', { rx: .5, metal: .8 }); b.rock(.09, .14, .47, 1.04, '#121214'); });
@@ -603,8 +605,39 @@ function figure(body, hat, extra, tool) {
   if (tool === 'flag') P(11, c4, () => { b.bar([hx, .2, .05], [hx, 2.9, .05], .016, '#7a5a34'); b.box(.02, .5, .75, hx, 2.35, -.35, '#c1332b'); });
   if (tool === 'quill') P(13, c4, () => { b.box(.24, .015, .3, 0, 1.08, .32, '#f3e9cf', { rx: -.35 }); b.bar([.09, 1.12, .3], [.16, 1.3, .24], .008, '#fff'); });
   if (tool === 'dogs') P(14, c4, () => { for (const [x, z, c] of [[.5, .7, '#6d4a2a'], [.15, 1.0, '#e9e2d2']]) { b.box(.13, .15, .38, x, .2, z, c); b.box(.11, .13, .15, x, .34, z + .24, c); for (const q of [-.13, .13]) b.box(.12, .22, .04, x, 0, z + q, c); b.bar([x, .4, z + .15], [.2, .88, .15], .006, '#33231a'); } });
+  if (!extra && ['none', 'bun', 'long', 'bob', 'flat', 'fedora', 'straw'].includes(hat) && !robe) for (let i = 0; i < b.x.length / 2; i++) if (b.x[i * 2 + 1] === 0) b.m[i * 3 + 2] = 1;
   return b.geo();
 }
+// what you only see when you are right next to somebody: a face, fingers, seams, folds, buttons and shoes
+function closeUp(b, P, body, hat, extra, { w, sk, robe, tun, kilt, up }) {
+  const c4 = 4, fz = hat === 'hood' || hat === 'veil' ? .044 : hat === 'scarf' ? .034 : 0, hx = w ? .175 : .215, bare = ['none', 'bun', 'long', 'bob'].includes(hat), T0 = w ? .72 : .64, both = f => { f(-1); f(1); };
+  if (hat !== 'helm') {
+    P(1, c4, () => { both(s => { b.sph(.0165, s * .036, 1.628, .087 + fz, '#f6f2ea', { seg: 5, sy: .72 }); b.sph(.0082, s * .0355, 1.628, .0975 + fz, '#33221a', { seg: 4 }); b.sph(.0028, s * .034 + .003, 1.6315, .1045 + fz, '#ffffff', { seg: 3, glow: .4 }); if (w) b.box(.036, .004, .008, s * .037, 1.639, .099 + fz, '#1d1512', { rz: s * .15 }); }); for (let i = -2; i <= 2; i++) b.box(.0115, w ? .0085 : .0055, .008, i * .0098, 1.5535 + i * i * .0021, .0925 - i * i * .001 + fz, w ? '#b5434a' : '#8f4a40', { rz: i * .24 }); });
+    P(1, 2, () => { both(s => { b.sph(.018, s * .036, 1.6355, .0848 + fz, '#fff', { seg: 5, half: 1, sy: .62 }); if (!fz && hat !== 'scarf') b.sph(.024, s * .099, 1.608, .0, '#fff', { seg: 5, sx: .45, sy: 1.15 }); b.sph(.026, s * .046, 1.594, .0655 + fz, '#fff', { seg: 6 }); b.sph(.008, s * .012, 1.587, .108 + fz, '#fff', { seg: 3 }); }); b.bar([0, 1.64, .094 + fz], [0, 1.594, .114 + fz], .0085, '#fff', { seg: 4 }); b.sph(.0125, 0, 1.592, .112 + fz, '#fff', { seg: 4 }); b.sph(.034, 0, 1.527, .054 + fz, '#fff', { seg: 6, sy: .8 }); });
+    P(1, 5, () => { both(s => b.box(.032, .0068, .01, s * .037, 1.6545, .0915 + fz, '#fff', { rz: -s * .06 })); if (bare && extra !== 'beard') { for (let i = 0; i < 7; i++) { const a = -.95 + i * .317; b.sph(.024, Math.sin(a) * .094, 1.703 - Math.abs(a) * .028, Math.cos(a) * .082 - .008, '#fff', { seg: 4, sy: .8 }); } both(s => b.box(.012, .05, .03, s * .1, 1.59, .022, '#fff')); } if (hat === 'long') for (let i = 0; i < 9; i++) b.bar([-.088 + i * .022, 1.62, -.118 + Math.abs(i - 4) * .006], [-.096 + i * .024, 1.35 - (i % 3) * .02, -.115], .013, '#fff', { seg: 3 }); if (hat === 'bun') for (let i = 0; i < 6; i++) b.bar([-.07 + i * .028, 1.69, -.06], [0, 1.72, -.13], .01, '#fff', { seg: 3 }); });
+  }
+  // hands: a palm, four fingers and a thumb
+  both(s => P(s < 0 ? 10 : 11, 2, () => { b.box(.028, .062, .07, s * hx, .815, .002, '#fff'); for (let i = 0; i < 4; i++) { const z = -.026 + i * .0185, l = [.045, .056, .06, .052][i]; b.bar([s * hx, .82, z], [s * (hx - .006), .82 - l * .62, z + .003], .0088, '#fff', { seg: 3 }); b.bar([s * (hx - .006), .82 - l * .62, z + .003], [s * (hx - .02), .82 - l * 1.05, z + .008], .0078, '#fff', { seg: 3 }); } b.bar([s * hx, .848, .032], [s * (hx - .014), .812, .056], .0098, '#fff', { seg: 3 }); b.bar([s * (hx - .014), .812, .056], [s * (hx - .02), .787, .056], .0085, '#fff', { seg: 3 }); }));
+  // shoulders, elbows and cuffs
+  const slv = kilt || extra === 'bare';
+  both(s => { P(s < 0 ? 2 : 3, up, () => { b.sph(.056, s * hx * .985, 1.405, 0, '#fff', { seg: 6 }); b.tor(.047, .005, s * hx, 1.2, 0, '#fff', { seg: 6, ts: 3, rx: 1.35 }); }); P(s < 0 ? 10 : 11, slv ? 2 : 0, () => { b.sph(.0445, s * hx, 1.138, 0, '#fff', { seg: 6 }); if (!slv) { b.tor(.04, .006, s * hx, .925, 0, '#fff', { seg: 6, ts: 3, rx: Math.PI / 2 }); b.tor(.042, .004, s * hx, 1.06, 0, '#fff', { seg: 6, ts: 3, rx: 1.8 }); } }); if (!slv) P(s < 0 ? 10 : 11, extra === 'shirt' ? c4 : 1, () => b.cyl(.0385, .0385, .02, s * hx, .893, 0, '#f7f4ec', { seg: 6 })); });
+  const fr = y => T0 * (w ? (y < 1.13 ? lerpF(.15, .105, (y - .94) / .19) : lerpF(.105, .15, (y - 1.13) / .3)) : lerpF(.15, .185, (y - .93) / .5));
+  if (!up && !['plate', 'mail', 'vest'].includes(extra)) {
+    P(0, 0, () => { b.tor(.066, .013, 0, 1.462, .003, '#fff', { seg: 8, ts: 4, rx: Math.PI / 2, sy: .9 }); if (!w && !tun && !robe) { both(s => { b.box(.034, .2, .012, s * .055, 1.215, fr(1.31) + .001, '#fff', { rz: s * .3, rx: -.05 }); b.box(.062, .014, .012, s * .092, 1.055, fr(1.06) - .012, '#fff', { ry: s * .34 }); }); b.cyl(.158, .166, .075, 0, .858, 0, '#fff', { seg: 8, sz: .66 }); } });
+    if (extra === '' || extra === 'shirt' || extra === 'belt') P(0, c4, () => { if (!robe) for (let i = 0; i < (w ? 5 : 3); i++) { const y = w ? 1.16 + i * .052 : .985 + i * .062; b.sph(.0085, 0, y, fr(y) + (extra === 'shirt' ? .004 : .001), w ? '#efe6cf' : '#1e1c1c', { seg: 4 }); } if (!w && !tun && !robe && extra === '') { b.box(.042, .008, .008, .078, 1.262, fr(1.26) - .008, '#efece2', { ry: .3 }); } });
+    if (!w && !robe && !tun) P(0, c4, () => { b.cyl(.1555, .1555, .028, 0, .926, 0, '#2a1d14', { seg: 8, sz: .67 }); b.box(.036, .032, .008, 0, .924, .1035, '#c9a86a', { metal: .7 }); });
+  }
+  if (w) { P(0, 3, () => b.cyl(.1115, .1115, .032, 0, 1.114, 0, '#fff', { seg: 8, sz: .78 })); if (extra === '') P(0, c4, () => { b.tor(.064, .0045, 0, 1.468, .004, '#e8d9a8', { seg: 9, ts: 3, rx: 1.4, metal: .5 }); b.sph(.009, 0, 1.448, .072, '#e8d9a8', { seg: 4, metal: .6 }); }); }
+  // folds down a skirt, a robe or a tunic
+  const ring = (n, part, slot, y0, r0, y1, r1, sz, r) => P(part, slot, () => { for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + .2, c = Math.cos(a), q = Math.sin(a) * sz; b.bar([c * r0, y0, q * r0], [c * r1, y1, q * r1], r, '#fff', { seg: 4 }); } });
+  if (sk) { ring(16, 8, 1, .93, .146, .445, .214, 1, .009); P(8, c4, () => b.cyl(.2165, .2175, .012, 0, .444, 0, '#e8e2d4', { seg: 10 })); }
+  else if (robe) { ring(12, 8, 0, .93, .157, .475, .199, .82, .011); ring(12, 9, 0, .475, .199, .06, .244, .88, .012); P(9, 1, () => b.cyl(.246, .248, .03, 0, .056, 0, '#fff', { seg: 10, sz: .88 })); }
+  else if (tun || kilt) { ring(12, 8, 0, .95, .149, .6 - (kilt ? .03 : 0), .199, .85, .011); if (tun) { P(8, 1, () => b.cyl(.201, .203, .022, 0, .6, 0, '#fff', { seg: 10, sz: .86 })); P(0, c4, () => { b.box(.045, .05, .01, 0, .935, .106, '#c9a24a', { metal: .7 }); b.box(.075, .09, .045, -.12, .85, .075, '#5d3a20', { ry: -.5 }); b.box(.078, .035, .05, -.12, .905, .077, '#4a2d18', { ry: -.5 }); }); } }
+  else if (w) { ring(14, 8, 0, .93, .149, .475, .199, 1, .0095); ring(14, 9, 0, .475, .199, .04, .269, 1, .0105); P(9, 3, () => { b.cyl(.2705, .272, .016, 0, .036, 0, '#fff', { seg: 10 }); b.cyl(.262, .264, .01, 0, .085, 0, '#fff', { seg: 10 }); }); }
+  // knees, turn-ups, soles, toe caps and laces
+  if (!robe && !(w && !sk)) both(s => { const q = s < 0 ? 6 : 7, x = s * (sk ? .08 : .085), ls = sk || kilt ? 2 : 1; P(q, ls, () => { b.sph(sk ? .056 : .067, x, .475, .002, '#fff', { seg: 6 }); if (ls === 1 && !tun) { b.tor(.058, .006, x, .07, 0, '#fff', { seg: 6, ts: 3, rx: Math.PI / 2 }); b.box(.006, .38, .004, x, .08, .062, '#fff'); } }); P(q, c4, () => { const c = tun || kilt ? '#4a3220' : sk ? '#2a2024' : '#1b1a1e'; b.box(.096, .018, .25, x, -.002, .04, tun ? '#2a1c12' : '#0c0c0d'); b.sph(.05, x, .028, .135, c, { seg: 6, sy: .86 }); b.sph(.046, x, .035, -.05, c, { seg: 6 }); if (!sk) for (let i = 0; i < 3; i++) b.box(.046, .006, .008, x, .072 - i * .006, .062 + i * .024, '#8a857a'); }); });
+}
+const lerpF = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
 // the same person seen from far away: ten boxes, same costume colours, same movements
 function figureLow(body, hat) {
   const b = new B(), P = (part, slot) => { b.extra = [part, slot]; }, w = body === 'woman' || body === 'robe', kl = body === 'kilt', bare = ['none', 'bun', 'long', 'bob', ''].includes(hat);
@@ -680,12 +713,25 @@ void poseP(inout vec3 p,inout vec3 n){
 
 const matMan = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), {
   id: 'man', interior: 1, noclip: 1, cap: false, side: THREE.FrontSide, metal: 0,
-  vHead: HEAD,
+  vHead: HEAD + 'varying vec3 vRp;varying vec3 vCl;',
   vNormal: `vec3 objectNormal=vec3(normal); vec3 pp=position; poseP(pp,objectNormal);
     { float s=floor(aP.y+.5); vColor=s<.5?iC0:s<1.5?iC1:s<2.5?iC2:s<3.5?iC3:s<4.5?color:iC4; }`,
   vBegin: 'vec3 transformed=pp;',
-  vPost: 'vMt=vec3(aM.x,aM.y,0.);',
-  fHead: 'uniform float uPick; ', fEmit: 'totalEmissiveRadiance+=diffuseColor.rgb*.05;',
+  vPost: 'vMt=vec3(aM.x,aM.y,0.);vRp=position;vCl=vec3(aP.y,aM.z,iC.w);',
+  fHead: `uniform float uPick;varying vec3 vRp;varying vec3 vCl;
+    float hm(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+    float nm(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hm(i),hm(i+vec2(1.,0.)),f.x),mix(hm(i+vec2(0.,1.)),hm(i+vec2(1.,1.)),f.x),f.y);}`,
+  // cloth: soft creases and a weave; some plain clothes are striped, checked or spotted
+  fColor: `{float fw=max(fwidth(vRp.y),fwidth(vRp.x)),k=clamp(1.-fw*55.,0.,1.),kp=clamp(1.-fw*30.,0.,1.);bool cloth=vCl.x<1.5;vec2 q=vec2(atan(vRp.x,vRp.z+.0001)*.16,vRp.y);
+    if(cloth&&kp>0.){float cr=nm(vec2(vRp.x*13.+vRp.z*9.,vRp.y*21.+vCl.z*40.));diffuseColor.rgb*=1.+(cr-.5)*.26*kp;if(k>0.)diffuseColor.rgb*=1.+.10*k*(sin(q.x*900.)*sin(q.y*900.));
+      if(vCl.y>.5){float s=vCl.z,sx=vRp.x*sign(vRp.z+.0001),w=fw*1.5;vec3 lt=mix(diffuseColor.rgb,vec3(.95,.93,.86),.75);float m=0.;
+        if(s<.16)m=smoothstep(.0065+w,.0065-w,abs(fract(q.y/.045)-.5)*.045);
+        else if(s<.28)m=.6*smoothstep(.002+w,.002-w,abs(fract(sx/.024)-.5)*.024);
+        else if(s<.40)m=.5*(step(.5,fract(sx/.05))+step(.5,fract(q.y/.05)));
+        else if(s<.50){vec2 g=vec2(sx,q.y)/.04;g.x+=.5*mod(floor(g.y),2.);m=smoothstep(.26,.18,length(fract(g)-.5));}
+        diffuseColor.rgb=mix(diffuseColor.rgb,lt,m*kp);}}
+    if(vCl.x>4.5&&kp>0.)diffuseColor.rgb*=1.+(nm(vec2(vRp.x*160.,vRp.y*24.+vRp.z*24.))-.5)*.5*kp;
+    if(vCl.x>1.5&&vCl.x<2.5&&kp>0.&&vRp.y>1.45){float ch=smoothstep(.034,.0,length(vec2(abs(vRp.x)-.05,vRp.y-1.588)))*step(.03,vRp.z);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.08,.80,.76),ch*.6*kp);}}`, fEmit: 'totalEmissiveRadiance+=diffuseColor.rgb*.05;',
   uniforms: { uPick: { value: -1 } }
 });
 matMan.side = THREE.FrontSide;
@@ -759,7 +805,9 @@ export function buildPeople(scene) {
     const lk = 'far|' + p0(list).body + '|' + (['none', 'bun', 'long', 'bob', 'wide'].includes(p0(list).hat) ? p0(list).hat : 'hat'), ls = geos[lk] || (geos[lk] = figureLow(...lk.split('|').slice(1)));
     const f = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'normal', 'color', 'aM', 'aP']) f.setAttribute(a, ls.attributes[a]); for (const a in g.attributes) if (a[0] === 'i') f.setAttribute(a, g.attributes[a]);
     f.setIndex(ls.index); f.instanceCount = list.length; f.boundingSphere = g.boundingSphere; const lo = new THREE.Mesh(f, matMan); lo.receiveShadow = true; lo.visible = false;
-    scene.add(m, lo); out.push({ hi: m, lo, s: g.boundingSphere });
+    // and a close-up one, cut out only when somebody comes that near
+    const near = () => { const nk = 'near|' + gk, ns = geos[nk] || (geos[nk] = figure(...gk.split('|'), 1)), n = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'normal', 'color', 'aM', 'aP']) n.setAttribute(a, ns.attributes[a]); for (const a in g.attributes) if (a[0] === 'i') n.setAttribute(a, g.attributes[a]); n.setIndex(ns.index); n.instanceCount = list.length; n.boundingSphere = g.boundingSphere; const u = new THREE.Mesh(n, matMan); u.receiveShadow = true; scene.add(u); return u; };
+    scene.add(m, lo); out.push({ hi: m, lo, near, s: g.boundingSphere });
   }
   return { meshes: out, kinds: Object.keys(geos).length };
 }

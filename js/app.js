@@ -236,7 +236,7 @@ function update(dt) {
   // only draw what can be seen
   const closed = U.uCut.value > Q.max - 1.4 && S.deck == null, deck = S.topNow < lid, Zn = M.zone;
   for (const g of groups) { let v = g.zone === 'O' || (deck ? true : closed ? false : g.zone === 'S' ? U.uCut.value > Zn.sCut : g.zone === 'P' ? U.uCut.value < Zn.pCut : true); if (v && g.lod) v = cam.position.distanceTo(g.s.center) - g.s.radius < g.lod; g.mesh.visible = v; }
-  for (const c of S.crowd) { const far = cam.position.distanceTo(c.s.center) - c.s.radius > (small ? 70 : 110); c.hi.visible = !far; c.lo.visible = far; }
+  let cuts = 6; for (const c of S.crowd) { const d = cam.position.distanceTo(c.s.center) - c.s.radius, far = d > (small ? 70 : 110); let nr = !small && d < 18; if (nr && !c.ul) { if (cuts-- > 0) c.ul = c.near(); else nr = false; } if (c.ul) c.ul.visible = nr; c.hi.visible = !far && !nr; c.lo.visible = far; }
 }
 let last = 0, frames = 0, live = false;
 function frame(now) {
@@ -273,4 +273,4 @@ addEventListener('hashchange', () => { const id = location.hash.slice(1); if (LI
 }
 
 // for anyone tinkering in the console
-window.app = { S, U, E, M, scene, cam, ctl, people, rooms, groups, stats, report, count, renderer, post, setCut, setDeck, setNight, setPause, open, go: n => go(ALL.find(p => p.name === n)), goRoom: n => goRoom(rooms.find(r => r.name === n)), meet, flyTo: (x, y, z, d, az, el, s) => flyTo(V(x, y, z), d, az, el, s), update, get D() { return D; }, get places() { return ALL; } };
+window.app = { ctl, S, U, E, M, scene, cam, ctl, people, rooms, groups, stats, report, count, renderer, post, setCut, setDeck, setNight, setPause, open, go: n => go(ALL.find(p => p.name === n)), goRoom: n => goRoom(rooms.find(r => r.name === n)), meet, flyTo: (x, y, z, d, az, el, s) => flyTo(V(x, y, z), d, az, el, s), update, get D() { return D; }, get places() { return ALL; } };

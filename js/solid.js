@@ -12,10 +12,22 @@ export const lat = (b, pts, col, x = 0, z = 0, o = {}) => b.add(new THREE.LatheG
 const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
 export const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return lerp(lerp(hash(i, j), hash(i + 1, j), a), lerp(hash(i, j + 1), hash(i + 1, j + 1), a), b); };
 export const fb = (x, y) => vn(x, y) * .55 + vn(x * 2.1 + 7, y * 2.1) * .28 + vn(x * 4.3, y * 4.3 + 3) * .17 - .5;
-export const NZ = 'float n1=h1(floor(vF.xy*1.7)),n2=h1(floor(vF.xy*.37+4.));';
+export const NZ = 'float n1=hs(vF.xy*1.7),n2=hs(vF.xy*.37+4.);';
 const v3 = a => `vec3(${a.map(v => v.toFixed(3)).join(',')})`;
 // colours for a cut face: earth in layers, courses of stone, rubble, brick
-export const SOIL = (a, b, h = 1.6) => `{${NZ}float w=vF.y+sin(vF.x*.06)*.9+sin(vF.x*.21)*.25;vec3 c=mix(${v3(a)},${v3(b)},h1(vec2(floor(w/${h.toFixed(2)}),3.)));c*=.9+.13*n1+.08*n2;c*=1.-.25*ln(w/${h.toFixed(2)},.03);vec2 q=vF.xy*vec2(.9,1.3);vec2 g=floor(q);float st=step(.86,h1(g+9.))*smoothstep(.42,.30,length(fract(q)-.5));c=mix(c,vec3(.55,.51,.44)*(.8+.3*h1(g)),st*.7);diffuseColor.rgb=c;}`;
+// earth in beds: wavy strata, grit, buried stones, and now and then a fossil, a bone, a root or an old pot
+export const SOIL = (a, b, h = 1.6) => `{${NZ}vec2 P=vF.xy;float fw=max(fwidth(P.x),fwidth(P.y)),k1=clamp(1.-fw*2.2,0.,1.),k2=clamp(1.-fw*9.,0.,1.);float wv=sin(P.x*.06)*.9+sin(P.x*.21)*.25+(dn(P*vec2(.35,.1))-.5)*.9,w=P.y+wv,lh=${h.toFixed(2)},ly=floor(w/lh),fy=fract(w/lh),t=h1(vec2(ly,3.));
+  vec3 c=mix(${v3(a)},${v3(b)},t);c*=.92+.10*n1+.10*n2;c*=1.+.16*(dn(vec2(P.x*.8,w*(5.+9.*t)))-.5)*k1;c*=1.-.25*ln(w/lh,.03);
+  if(k1>0.){float sc=mix(.75,1.7,h1(vec2(ly,8.)));vec2 q=P*vec2(.9,1.3)*sc,g=floor(q),o=vec2(h1(g+3.),h1(g+7.))-.5,f=fract(q)-.5-o*.45;float rr=mix(.12,.34,h1(g+11.)),an=atan(f.y,f.x),d=length(f)*(1.+.10*sin(an*3.+o.x*30.)+.06*sin(an*7.+o.y*40.));float st=step(.62,h1(g+9.))*smoothstep(rr,rr-.05-fw,d);vec3 sc3=mix(vec3(.56,.52,.45),vec3(.42,.40,.38),h1(g))*(.85+.3*h1(g+1.))*(1.-.45*smoothstep(rr*.5,rr,d)*step(f.y,0.))*(.92+.16*dn(P*14.));c*=1.-.35*k1*step(.62,h1(g+9.))*smoothstep(rr+.10,rr,d);c=mix(c,sc3,st*.85*k1);
+    vec2 e=P/vec2(7.3,4.1),eg=floor(e),ef=(fract(e)-.5)*vec2(7.3,4.1)-(vec2(h1(eg+21.),h1(eg+23.))-.5)*vec2(3.6,1.6);float pick=h1(eg+31.),r=length(ef),A=atan(ef.y,ef.x);vec3 bn=vec3(.90,.85,.72);float m=0.,ln2=0.;
+    if(pick<.16){float ro=.44;m=smoothstep(ro,ro-.03,r);float sp=fract(A/6.2832+log(max(r,.02))*1.35);ln2=smoothstep(.16,.0,abs(sp-.5))*step(.05,r)+.35*step(.6,fract(A*4.2+r*3.));bn=vec3(.78,.62,.42);}
+    else if(pick<.30){vec2 z=vec2(abs(ef.x)-.42,abs(abs(ef.y)-.0)-.07);m=max(smoothstep(.10,.075,length(z)),step(abs(ef.x),.42)*smoothstep(.055,.04,abs(ef.y)));}
+    else if(pick<.40){float sp=smoothstep(.05,.03,abs(ef.y+.12*sin(ef.x*1.6)))*step(abs(ef.x),1.1),rb=smoothstep(.035,.02,abs(fract(ef.x*5.)-.5)*.2)*step(abs(ef.x-.1),.62)*step(-.42+.25*ef.x*ef.x,ef.y)*step(ef.y,.0),sk=smoothstep(.2,.17,length((ef-vec2(1.25,.10))*vec2(.8,1.2)))*smoothstep(.035,.05,length(ef-vec2(1.27,.14)));m=max(max(sp,rb),sk);}
+    else if(pick<.47){float bw=.24*sqrt(max(0.,1.-pow(abs(ef.y+.05)/.3,2.)));m=max(step(abs(ef.x),bw),step(abs(ef.x),.09)*step(abs(ef.y-.27),.07));bn=vec3(.72,.38,.22);ln2=step(.5,fract(ef.y*9.))*step(abs(ef.y+.05),.12);m*=step(.0,ef.x+.24-.12*step(.1,ef.y));}
+    else if(pick<.53){m=smoothstep(.34,.32,max(abs(ef.x)*.9,abs(ef.y)*1.35));bn=vec3(.45,.28,.14);ln2=step(abs(ef.y-.06),.02)+step(abs(abs(ef.x)-.26),.02);if(length(ef-vec2(0.,.02))<.05)bn=vec3(.95,.75,.25);}
+    c=mix(c,bn*(1.-.45*clamp(ln2,0.,1.))*(.92+.14*dn(P*30.)),m*k1);}
+  if(k2>0.){float gr=h1(floor(P*26.));c*=1.+(step(.86,gr)*.22-step(gr,.10)*.20)*k2*smoothstep(.5,.3,length(fract(P*26.)-.5));}
+  diffuseColor.rgb=c;}`;
 export const STONE = (a, b, w = 1.2, h = .6, k = .3) => `{${NZ}float r=floor(vF.y/${h.toFixed(2)});vec2 u=vec2(vF.x/${w.toFixed(2)}+.5*mod(r,2.)+.13*h1(vec2(r,2.)),vF.y/${h.toFixed(2)});vec3 c=mix(${v3(a)},${v3(b)},h1(floor(u)));c*=.94+.10*n1;c*=1.-${k.toFixed(2)}*max(ln(u.x,.03),ln(u.y,.05));diffuseColor.rgb=c;}`;
 export const RUBBLE = (a, b) => `{${NZ}vec2 u=vF.xy*vec2(2.3,3.1);vec2 g=floor(u+vec2(.5*mod(floor(u.y),2.),0.));vec2 f=fract(u+vec2(.5*mod(floor(u.y),2.),0.))-.5;f+=(vec2(h1(g),h1(g+5.))-.5)*.25;float d=length(f*vec2(1.,1.15));vec3 c=mix(${v3(a)},${v3(b)},h1(g+2.));c=mix(vec3(.62,.58,.50),c,smoothstep(.50,.40,d));c*=.92+.12*n1;diffuseColor.rgb=c;}`;
 
@@ -39,9 +51,10 @@ export function section(id, { X, Y0, Y1, ZF, S = 7 }) {
 }
 // ground surface and the sides of the block; top is GLSL that sets diffuseColor.rgb from vF.xz
 export const turf = (id, top, cap = '.42,.35,.26') => patch(std(.96), { hull: 1, id: 'tf' + id, capColor: cap, fColor: top });
-export const GRASS = `{float n=h1(floor(vF.xz*2.3)),m=h1(floor(vF.xz*.31));vec3 c=mix(vec3(.33,.40,.20),vec3(.45,.49,.26),n*.6+m*.4);diffuseColor.rgb=c;}`;
-export const SAND = `{float n=h1(floor(vF.xz*2.1)),m=h1(floor(vF.xz*.27));vec3 c=mix(vec3(.72,.58,.38),vec3(.80,.67,.46),n*.5+m*.5);c*=.96+.04*sin(vF.x*1.3+sin(vF.z*.6)*2.);diffuseColor.rgb=c;}`;
-export const PAVE = (a = [.62, .57, .48], b = [.70, .65, .55], s = 1.6) => `{vec2 u=vF.xz/${s.toFixed(2)};u.x+=.5*mod(floor(u.y),2.);vec3 c=mix(${v3(a)},${v3(b)},h1(floor(u)));c*=1.-.28*max(ln(u.x,.03),ln(u.y,.03));c*=.95+.08*h1(floor(vF.xz*3.));diffuseColor.rgb=c;}`;
+export const TURF = `{vec2 P=vF.xz;float fw=max(fwidth(P.x),fwidth(P.y)),k=clamp(1.-fw*7.,0.,1.),n=hs(P*2.3),m=hs(P*.31),b=dn(vec2(P.x*42.,P.y*11.)+dn(P*6.)*3.);vec3 c=mix(vec3(.33,.40,.20),vec3(.45,.49,.26),n*.45+m*.55);c*=.94+.12*dn(P*.9);c=mix(c,c*mix(.70,1.32,b),k);vec2 g=floor(P*2.6),f=fract(P*2.6)-.5-(vec2(h1(g),h1(g+4.))-.5)*.7;float r=h1(g+8.),d=smoothstep(.10,.05,length(f))*step(.80,r)*step(.45,m)*clamp(1.-fw*5.,0.,1.);c=mix(c,r>.93?vec3(.95,.82,.30):r>.87?vec3(.93,.91,.88):vec3(.72,.42,.62),d);diffuseColor.rgb=c;}`;
+export const GRASS = TURF;
+export const SAND = `{float n=hs(vF.xz*2.1),m=hs(vF.xz*.27);vec3 c=mix(vec3(.72,.58,.38),vec3(.80,.67,.46),n*.5+m*.5);c*=.96+.04*sin(vF.x*1.3+sin(vF.z*.6)*2.);{float fw=max(fwidth(vF.x),fwidth(vF.z)),k=clamp(1.-fw*6.,0.,1.);c*=1.+k*(.07*sin((vF.z+dn(vF.xz*1.3)*1.6)*16.)+.18*(dn(vF.xz*40.)-.5));}diffuseColor.rgb=c;}`;
+export const PAVE = (a = [.62, .57, .48], b = [.70, .65, .55], s = 1.6) => `{vec2 u=vF.xz/${s.toFixed(2)};u.x+=.5*mod(floor(u.y),2.);vec3 c=mix(${v3(a)},${v3(b)},h1(floor(u)));c*=1.-.28*max(ln(u.x,.03),ln(u.y,.03));c*=.95+.08*hs(vF.xz*3.);diffuseColor.rgb=c;}`;
 // flat ground from x0 to x1, z0 to z1 at height y (or y(x, z)), with sides down to yb
 export function land(s, x0, x1, z0, z1, y, mat, sideMat, yb, n = 1) {
   const h = typeof y === 'function' ? y : () => y, nx = typeof y === 'function' ? Math.max(2, Math.round((x1 - x0) / n)) : 2, nz = typeof y === 'function' ? Math.max(2, Math.round((z1 - z0) / n)) : 2, P = [];
