@@ -6,6 +6,7 @@ import { person } from './people.js';
 import { setPlan, topUp, R, room, rooms, F, W, L, FIT, front } from './plan.js';
 import { clamp, lerp, rnd, rr, pick, U, lightRoom } from './core.js';
 import { paint, mesh, railRun, lines, poly } from './shape.js';
+import { crust, SOIL, POUR } from './solid.js';
 import { moving, tick, resolve } from './navy.js';
 import { label, FLAG } from './world.js';
 
@@ -111,6 +112,7 @@ function pad(s) {
   one(s, b => { // flame deflector: a steel wedge on rails, faced with heat-proof concrete
     const w = 7.4, P = (x, y, z) => [x, y, z]; for (const k of [-1, 1]) { poly(b, [P(-w, -1.6, 0), P(w, -1.6, 0), P(w, -8, k * 5), P(-w, -8, k * 5)], '#8f8a80', [0, -12, 0]); poly(b, [P(-w, -8, k * 5), P(w, -8, k * 5), P(w, -12.2, k * 13), P(-w, -12.2, k * 13)], '#8f8a80', [0, -14, 0]); } b.box(w * 2, .5, .7, 0, -2.1, 0, '#6d6a62'); for (let x = -6.8; x <= 6.9; x += 1.7) { b.box(.24, 10.4, .24, x, -12.4, -.3, '#5d666b'); b.box(.3, .3, 9, x, -8.4, 0, '#5d666b'); b.bar([x, -12.2, -.3], [x + 1.7 > 7 ? x : x + 1.7, -5, -.3], .12, '#5d666b', { seg: 4 }); } for (const y of [-10.6, -8.2, -5.4]) b.box(w * 2, .24, .24, 0, y, -.3, '#5d666b'); b.box(w * 2, .06, 3, 0, -8.1, -1.8, '#8a8f8c'); for (const x of [-6, 6]) b.box(.2, .3, 40, x, -12.6, -4, '#33383c'); });
   for (const [x, y] of [[-4, -8.02], [2.4, -8.02], [5.4, -12.55]]) person('padtech', x, y, -1.2, { act: 'work', yaw: PI, where: 'Flame deflector', must: 1, tool: 'wrench', note: 'Patching the wedge that splits the flames in two.' });
+  const s2p = s2.getPoints(1).map(p => [p.x, p.y]); crust(s, 'sv', { X, Y0: -19, Y1: 0, ZF: zF, S: 14 }, [[[[-X, -14.4], [-9, -14.4], [-9, 0], [-X, 0]], POUR([.68, .64, .56], [.62, .58, .50]), 0, -8.9], [s2p, POUR([.68, .64, .56], [.62, .58, .50]), 0, -6.5], [[[-X, -19], [X, -19], [X, -14.4], [-X, -14.4]], SOIL([.46, .38, .26], [.58, .49, .34], 1.2)]], G => G.hole(-41, -7.6, -12.4, -.9, -9, zF));
   // pad terminal connection room, two floors
   const rk = 'apComputer room', cs = 'apTest consoles', el = 'apPower distribution'; slab(-41, -4.32, -9, -12.4, -4.2, 20, 0, '#c9c4b4', '#c9c4b4', .8, { zone: 'M', whole: 1 }); for (const [a, b2, y, t, n] of [[-41, -31.6, -7.55, el, 'Pad terminal, power'], [-31.6, -21.6, -7.55, rk, 'Pad terminal connection room'], [-21.6, -12.4, -7.55, el, 'Pad terminal, cable vault'], [-41, -31.6, -4.18, cs, 'Pad terminal, data room'], [-31.6, -21.6, -4.18, cs, 'Fuelling control'], [-21.6, -12.4, -4.18, rk, 'Pad terminal, telemetry']]) room('PT', a + .05, b2 - .05, -8.9, 9, t, n, { y, h: 3.2, sides: 'NEW', zone: 'M' });
   // rubber room and blast room: the escape slide ends here

@@ -6,6 +6,7 @@ import { person } from './people.js';
 import { setPlan, topUp, R, room, rooms, F, W, L, FIT, front } from './plan.js';
 import { clamp, lerp, rnd, rr, pick, patch, U, lightRoom } from './core.js';
 import { paint, mesh, railRun, lines, poly, gridMesh, mover } from './shape.js';
+import { NOW } from './solid.js';
 import { moving, tick, resolve } from './navy.js';
 import { label, FLAG } from './world.js';
 
@@ -33,6 +34,7 @@ const side = (path, r) => { const A = [], C2 = []; path.forEach((c, i) => { cons
 const BED = [[-X, 20], [-225, 21], [-218, 40], [-213, 44], [-208, 41], [-199, 24], [-180, 20], [-177, 40], [-144, 40], [xU(38), 38]];
 
 function land(s) {
+  const lent = f => (...a) => { f(...a); if (mapTex) mapTex.needsUpdate = true; }; NOW.G = { hole: lent(hole), holeP: lent(holeP), X, Y0: YB, Y1: CR + 25, ZF, S, cv, outs: [] };
   cv.width = X * 2 * S; cv.height = (CR + 25 - YB) * S; cx.fillStyle = '#000'; cx.fillRect(0, 0, cv.width, cv.height); mapTex?.dispose(); mapTex = null; setZone('O'); setOneMat(matOut);
   const dam = [], hs = Array.from({ length: 40 }, (_, i) => lerp(CR, -42, i / 39)); for (const y of hs) dam.push([xD(y), y]); for (const y of hs.slice().reverse()) dam.push([xU(y), y]);
   sheet(s, [[-X, YB], [X, YB], [X, -12], [HX1 + 1, -12], [HX1, -22], [xD(-22) + 1, -22], [xD(-22), -22], [xD(-42), -42], [xU(-42), -42], ...BED.slice().reverse()], mRock); sheet(s, dam, mDam); sheet(s, [[-177, 20], [-144, 20], [-144, 66], [-148, 68], [-172, 68], [-177, 66]], mDam);

@@ -97,7 +97,7 @@ function clear() {
 // models with a second helping of detail, kept in a file of their own
 const MORE = new Set(['cathedral', 'pyramid', 'jumbo', 'castle', 'mont', 'river', 'station', 'moonbase', 'himeji', 'junk', 'victory', 'ohio', 'akron', 'saturn-v', 'colosseum', 'haunted', 'ski', 'deep', 'volcano', 'santa', 'mine', 'collider', 'museum', 'hospital', 'aquarium', 'nuclear', 'opera', 'kowloon', 'stadium', 'airport', 'terminal', 'tube', 'starship', 'titanic', 'yamato', 'iowa', 'nimitz', 'cruise', 'empire-state', 'ice', 'oil-platform', 'hoover-dam']);
 // models with rooms dug into the solid part, see digger.js
-const DIG = new Set(['mine', 'ski', 'volcano', 'collider', 'santa', 'moonbase', 'haunted', 'deep', 'nuclear', 'castle', 'tube', 'opera', 'himeji', 'mont', 'museum', 'cathedral', 'pyramid', 'airport', 'hospital', 'aquarium', 'kowloon', 'colosseum', 'terminal']);
+const DIG = new Set(['mine', 'ski', 'volcano', 'collider', 'santa', 'moonbase', 'haunted', 'deep', 'nuclear', 'castle', 'tube', 'opera', 'himeji', 'mont', 'museum', 'cathedral', 'pyramid', 'airport', 'hospital', 'aquarium', 'kowloon', 'colosseum', 'terminal', 'hoover-dam', 'empire-state', 'saturn-v']);
 async function build(entry) {
   const say = async (t, v) => { $('loadt').textContent = t; $('loadp').value = v; await tick(); await tick(); };
   $('loadh').textContent = entry[1]; await say('Fetching the drawings', 3);
@@ -247,7 +247,7 @@ function update(dt) {
 }
 let last = 0, frames = 0, live = false;
 function frame(now) {
-  requestAnimationFrame(frame); if (!live) { last = now; return; } const dt = Math.min(.1, (now - last) / 1000 || .016); const raw = now - last; last = now;
+  requestAnimationFrame(frame); if (!live) { last = now; return; } const raw = Math.max(0, now - last), dt = Math.min(.1, raw / 1000); last = Math.max(last, now);   // the first frame after a build can be stamped earlier than the build's end
   update(dt); if (shadowT > 0 && (frames % 5 === 0 || S.cutNow === S.cut)) { renderer.shadowMap.needsUpdate = true; if (S.cutNow === S.cut && S.open >= 1) shadowT = 0; }
   renderer.info.reset(); post.render(scene, cam); frames++;
   if (ptr && now - lastHover > 110 && !fly) { lastHover = now; hover(); }
