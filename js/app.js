@@ -97,7 +97,7 @@ function clear() {
 // models with a second helping of detail, kept in a file of their own
 const MORE = new Set(['cathedral', 'pyramid', 'jumbo', 'castle', 'mont', 'river', 'station', 'moonbase', 'himeji', 'junk', 'victory', 'ohio', 'akron', 'saturn-v', 'colosseum', 'haunted', 'ski', 'deep', 'volcano', 'santa', 'mine', 'collider', 'museum', 'hospital', 'aquarium', 'nuclear', 'opera', 'kowloon', 'stadium', 'airport', 'terminal', 'tube', 'starship', 'titanic', 'yamato', 'iowa', 'nimitz', 'cruise', 'empire-state', 'ice', 'oil-platform', 'hoover-dam']);
 // models with rooms dug into the solid part, see digger.js
-const DIG = new Set(['mine', 'ski', 'volcano', 'collider', 'santa', 'moonbase', 'haunted', 'deep', 'nuclear', 'castle', 'tube']);
+const DIG = new Set(['mine', 'ski', 'volcano', 'collider', 'santa', 'moonbase', 'haunted', 'deep', 'nuclear', 'castle', 'tube', 'opera', 'himeji', 'mont', 'museum', 'cathedral', 'pyramid', 'airport', 'hospital', 'aquarium', 'kowloon', 'colosseum', 'terminal']);
 async function build(entry) {
   const say = async (t, v) => { $('loadt').textContent = t; $('loadp').value = v; await tick(); await tick(); };
   $('loadh').textContent = entry[1]; await say('Fetching the drawings', 3);
@@ -109,7 +109,7 @@ async function build(entry) {
     ['Setting the model on its stand', () => { world = buildWorld(scene, D.world); if (!scene.environment) { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); } }]];
   for (let i = 0; i < steps.length; i++) { await say(steps[i][0], 5 + i / steps.length * 85); await steps[i][1](scene); }
   await say(D.start || 'Switching on the lights', 94);
-  PL = digger?.DUG.length ? [...D.places, ['Deeper down', [...digger.DUG]]] : D.places; TOUR = D.tour; ALL = PL.flatMap(([g, l]) => l.map(a => ({ g, name: a[0], x: a[1], y: a[2], z: a[3], d: a[4], az: a[5], el: a[6], cut: a[7], note: a[8] }))); DECKS = D.decks;
+  PL = digger?.DUG.length ? [...D.places, [digger.DUG.title, [...digger.DUG]]] : D.places; TOUR = D.tour; ALL = PL.flatMap(([g, l]) => l.map(a => ({ g, name: a[0], x: a[1], y: a[2], z: a[3], d: a[4], az: a[5], el: a[6], cut: a[7], note: a[8] }))); DECKS = D.decks;
 }
 
 // ---- camera moves ----

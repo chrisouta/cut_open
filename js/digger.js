@@ -60,7 +60,7 @@ export function room(name, x0, x1, y, h, look, items, o = {}) {
   const k = LOOK[look] || LOOK.stone, z0 = o.z0 ?? depth[0], z1 = o.z1 ?? depth[1], t = .35;
   NOW.G.hole(x0 - t, y - t, x1 + t, y + h + t, z0 - t, z1 + t); slab(x0 - t, y - t, z0 - t, x1 + t, y, z1 + t, ...k.fr, .6, ZW); slab(x0 - t, y + h, z0 - t, x1 + t, y + h + t, z1 + t, ...k.fr, .6, ZW);
   const r = R('', x0, x1, z0, z1, name, { y, h, zone: 'M', floor: k.floor, wall: k.wall, ceil: k.ceil, light: k.light, sides: 'NEW', wt: t, k: 1.08, dress: false, lampAt: null, ...o }); r.zb = z0 + t; r.look = look;
-  if (h > 3.4 && ['timber', 'log', 'stone', 'dark', 'brick'].includes(look)) C.build(b => { const n = Math.max(2, Math.round((x1 - x0) / 4)), stone = look === 'stone' || look === 'dark' || look === 'brick'; for (let i = 0; i <= n; i++) { const x = clamp(lerp(x0, x1, i / n), x0 + .2, x1 - .2); if (stone) { b.box(.5, h - .7, .34, x, y, z0 + t + .16, k.fr[1]); b.box(.7, .22, .5, x, y + h - .9, z0 + t + .2, k.fr[2]); b.box(.44, .3, z1 - z0 - 1, x, y + h - .36, (z0 + z1) / 2, k.fr[2]); } else { b.box(.26, h - .3, .26, x, y, z0 + t + .14, k.fr[1]); b.box(.24, .3, z1 - z0 - 1, x, y + h - .36, (z0 + z1) / 2, k.fr[1]); b.bar([x, y + h - 1.4, z0 + t + .2], [x, y + h - .3, z0 + t + 1.2], .1, k.fr[2], { seg: 4 }); } } });
+  if (!o.bare && h > 3.4 && ['timber', 'log', 'stone', 'dark', 'brick'].includes(look)) C.build(b => { const n = Math.max(2, Math.round((x1 - x0) / 4)), stone = look === 'stone' || look === 'dark' || look === 'brick'; for (let i = 0; i <= n; i++) { const x = clamp(lerp(x0, x1, i / n), x0 + .2, x1 - .2); if (stone) { b.box(.5, h - .7, .34, x, y, z0 + t + .16, k.fr[1]); b.box(.7, .22, .5, x, y + h - .9, z0 + t + .2, k.fr[2]); b.box(.44, .3, z1 - z0 - 1, x, y + h - .36, (z0 + z1) / 2, k.fr[2]); } else { b.box(.26, h - .3, .26, x, y, z0 + t + .14, k.fr[1]); b.box(.24, .3, z1 - z0 - 1, x, y + h - .36, (z0 + z1) / 2, k.fr[1]); b.bar([x, y + h - 1.4, z0 + t + .2], [x, y + h - .3, z0 + t + 1.2], .1, k.fr[2], { seg: 4 }); } } });
   run(r, items); place(name, x0, x1, y, h, o.note); return r;
 }
 
@@ -105,7 +105,7 @@ export function slope(name, x0, y0, x1, y1, h, o = {}) {
 }
 
 // opens the digger for one model
-export const dig = f => c => { C = c; DUG.length = 0; c.zone = 'M'; if (NOW.G) f(c); };
+export const dig = (f, title = 'Deeper down') => c => { C = c; DUG.length = 0; DUG.title = title; c.zone = 'M'; if (NOW.G) f(c); };
 
 // ---- shared furniture for the deep
 D('dgKeg', b => { b.box(2.0, .3, .7, 0, 0, 0, WD2); for (const x of [-.5, .5]) { b.cyl(.44, .44, .9, x, .74, 0, '#a8743c', { rx: H, mid: 1, seg: 14 }); for (const z of [-.3, .3]) b.cyl(.455, .455, .06, x, .74, z, '#5a5f64', { rx: H, mid: 1, seg: 14 }); b.cyl(.03, .03, .14, x, .46, .5, '#d8a84a', { rx: H, mid: 1, seg: 6 }); } b.cyl(.44, .44, .9, 0, 1.5, 0, '#a8743c', { rx: H, mid: 1, seg: 14 }); for (const z of [-.3, .3]) b.cyl(.455, .455, .06, 0, 1.5, z, '#5a5f64', { rx: H, mid: 1, seg: 14 }); });

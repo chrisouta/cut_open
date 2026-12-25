@@ -124,7 +124,7 @@ export function dressAll(scene, id, conf = {}, more = null, form = {}, world = n
   if (more) { const at = people.length; more(Object.assign(helper(scene, grid), { ground: form.ground })); settle(); for (let i = at; i < people.length; i++) path(people[i]); }
   if (world?.draft && SEA[id] !== null) seaLife(helper(scene, grid), world, form.hb || (() => 0), SEA[id]);
   if (base === null || base === undefined) return;
-  const list = rooms.filter(r => r.o && r.h > 1.9 && r.L > 1.6 && r.D > 1.5);
+  const list = rooms.filter(r => r.o && !r.o.bare && r.h > 1.9 && r.L > 1.6 && r.D > 1.5);
   for (const r of list) r.o.wall ? dressRoom(r, grid, conf, id, base) : hullRoom(r, grid, conf, id, base);
   if (report.people) settle();
 }
