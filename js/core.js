@@ -371,7 +371,10 @@ export function patch(mat, o = {}) {
         vec3 nn=${o.surface ? 'inverseTransformDirection(normal,viewMatrix)' : 'normalize(vN2)*(gl_FrontFacing?1.:-1.)'};
         float sh=.58+.30*nn.y+.26*nn.z;
         sh=max(sh,.30);
-        totalEmissiveRadiance+=diffuseColor.rgb*(lamp*uLamp*sh*1.9+fr*fl*(.75+.45*abs(nn.x))*1.7)*inn;
+        vec3 lit=diffuseColor.rgb*(lamp*uLamp*sh*1.9+fr*fl*(.75+.45*abs(nn.x))*1.7);
+        float hot=max(lit.r,max(lit.g,lit.b)),ease=smoothstep(.62,1.5,uLamp);
+        lit*=mix(1.,1./(1.+max(0.,hot-.42)*1.15),ease);
+        totalEmissiveRadiance+=lit*inn;
       }` : ''}
       ${o.fEmit || ''}`);
     if (o.interior) f = f.replace('#include <aomap_fragment>', `{
