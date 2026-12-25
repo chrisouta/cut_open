@@ -10,6 +10,7 @@ import { rooms } from './plan.js';
 import { buildPeople, people, posOf, ROLE, count, ACT, resetPeople } from './people.js';
 import { buildWorld, E } from './world.js';
 import { Post } from './post.js';
+import { dressAll, report } from './dress.js';
 
 // id, name, short name, silhouette (60 x 22), loader
 const LIST = [
@@ -97,6 +98,7 @@ async function build(entry) {
   $('loadh').textContent = entry[1]; await say('Fetching the drawings', 3);
   D = (await entry[4]()).default; clear(); setModel(D.form);
   const steps = [...D.steps,
+    ['Hanging the pictures', () => { dressAll(scene, entry[0], D.dress); }],
     ['Carrying in the furniture', () => { finishLight(); buildAll(scene); }],
     ['Sending everyone to work', () => { S.crowd = buildPeople(scene).meshes; }],
     ['Setting the model on its stand', () => { world = buildWorld(scene, D.world); if (!scene.environment) { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); } }]];
@@ -271,4 +273,4 @@ addEventListener('hashchange', () => { const id = location.hash.slice(1); if (LI
 }
 
 // for anyone tinkering in the console
-window.app = { S, U, E, M, scene, cam, ctl, people, rooms, groups, stats, count, renderer, post, setCut, setDeck, setNight, setPause, open, go: n => go(ALL.find(p => p.name === n)), goRoom: n => goRoom(rooms.find(r => r.name === n)), meet, flyTo: (x, y, z, d, az, el, s) => flyTo(V(x, y, z), d, az, el, s), update, get D() { return D; }, get places() { return ALL; } };
+window.app = { S, U, E, M, scene, cam, ctl, people, rooms, groups, stats, report, count, renderer, post, setCut, setDeck, setNight, setPause, open, go: n => go(ALL.find(p => p.name === n)), goRoom: n => goRoom(rooms.find(r => r.name === n)), meet, flyTo: (x, y, z, d, az, el, s) => flyTo(V(x, y, z), d, az, el, s), update, get D() { return D; }, get places() { return ALL; } };

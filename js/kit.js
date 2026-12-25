@@ -13,7 +13,7 @@ const cache = {};
 const cached = (k, f) => cache[k] || (cache[k] = f());
 
 export class B {
-  constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.i = []; this.t = 0; this.x = []; }
+  constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.i = []; this.t = 0; this.x = []; this.bb = []; }
   // o: rx ry rz (rotation), metal, glow, tint (takes the instance colour)
   add(g, col, x = 0, y = 0, z = 0, o = {}) {
     _e.set(o.rx || 0, o.ry || 0, o.rz || 0, o.order || 'XYZ');
@@ -22,15 +22,18 @@ export class B {
   }
   addM(g, col, m, o = {}) {
     _n.getNormalMatrix(m); _c.set(col);
-    const P = g.attributes.position, N = g.attributes.normal, base = this.p.length / 3;
+    const P = g.attributes.position, N = g.attributes.normal, base = this.p.length / 3, q = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
     for (let i = 0; i < P.count; i++) {
       _v.fromBufferAttribute(P, i).applyMatrix4(m); this.p.push(_v.x, _v.y, _v.z);
+      if (_v.x < q[0]) q[0] = _v.x; if (_v.y < q[1]) q[1] = _v.y; if (_v.z < q[2]) q[2] = _v.z; if (_v.x > q[3]) q[3] = _v.x; if (_v.y > q[4]) q[4] = _v.y; if (_v.z > q[5]) q[5] = _v.z;
       _v.fromBufferAttribute(N, i).applyMatrix3(_n).normalize(); this.n.push(_v.x, _v.y, _v.z);
       this.c.push(_c.r, _c.g, _c.b); this.m.push(o.metal || 0, o.glow || 0, o.tint ? 1 : 0);
       if (this.extra) this.x.push(...this.extra);
     }
     if (g.index) for (let i = 0; i < g.index.count; i++) this.i.push(base + g.index.getX(i));
     else for (let i = 0; i < P.count; i++) this.i.push(base + i);
+    if (o.line) { const [a, c, r] = o.line, n = Math.max(1, Math.ceil(Math.max(Math.abs(a[0] - c[0]), Math.abs(a[1] - c[1]), Math.abs(a[2] - c[2])))); for (let i = 0; i < n; i++) { const e = [], h = []; for (let k = 0; k < 3; k++) { const u = a[k] + (c[k] - a[k]) * i / n, w = a[k] + (c[k] - a[k]) * (i + 1) / n; e.push(Math.min(u, w) - r); h.push(Math.max(u, w) + r); } this.bb.push([...e, ...h]); } }
+    else this.bb.push(q);
     return this;
   }
   // box sits ON y (bottom), centred on x, z
@@ -51,7 +54,7 @@ export class B {
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
     const g = cached(`u${o.seg || 5}`, () => new THREE.CylinderGeometry(1, 1, 1, o.seg || 5, 1));
     const m = new THREE.Matrix4().compose(new THREE.Vector3((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2), q, new THREE.Vector3(r, L, r));
-    return this.addM(g, col, m, o);
+    return this.addM(g, col, m, { ...o, line: [a, b, r] });
   }
   sph(r, x, y, z, col, o = {}) {
     const g = cached(`s${o.seg || 8},${o.half ? 1 : 0}`, () => new THREE.SphereGeometry(1, o.seg || 8, Math.max(4, (o.seg || 8) * .6 | 0), 0, Math.PI * 2, 0, o.half ? Math.PI / 2 : Math.PI));
@@ -138,7 +141,7 @@ export function slab(x0, y0, z0, x1, y1, z1, pat, a, b = a, cap = .85, o = {}) {
   const CH = M.chunk[0];
   if (x1 - x0 > CH * 1.4 && !o.whole) {
     const n = Math.ceil((x1 - x0) / CH);
-    for (let i = 0; i < n; i++) slab(x0 + (x1 - x0) * i / n, y0, z0, x0 + (x1 - x0) * (i + 1) / n, y1, z1, pat, a, b, cap, { ...o, whole: 1 });
+    for (let i = 0; i < n; i++) slab(x0 + (x1 - x0) * i / n, y0, z0, x0 + (x1 - x0) * (i + 1) / n, y1, z1, pat, a, b, cap, { ...o, whole: 1, seam: 1 });
     return;
   }
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
@@ -149,19 +152,33 @@ export function slab(x0, y0, z0, x1, y1, z1, pat, a, b = a, cap = .85, o = {}) {
   _m.compose(_v.set(cx, cy, cz), _q.identity(), _s.set(x1 - x0, y1 - y0, z1 - z0));
   s.m.push(..._m.elements); s.S.push(x1 - x0, y1 - y0, z1 - z0);
   _c.set(a); s.A.push(_c.r, _c.g, _c.b); _c.set(b); s.B.push(_c.r, _c.g, _c.b);
-  s.P.push(pat, cap, 0);
+  s.P.push(pat, cap, o.seam ? 1 : 0);
 }
 
 export const groups = [];              // {mesh, zone, lod, center, radius}
 export const stats = { props: 0, kinds: 0, tris: 0 };
 export function resetKit() { buckets.clear(); surf.clear(); groups.length = 0; Object.assign(stats, { props: 0, kinds: 0, tris: 0 }); zoneOverride = null; oneMat = matKit; }
 
+const fac = name => {
+  const d = defs[name];
+  if (!d.geo) { const b = new B(); d.build(b); d.geo = b.geo(); d.tris = b.i.length / 3; d.bb = b.bb; d.box = b.bb.reduce((a, q) => [Math.min(a[0], q[0]), Math.min(a[1], q[1]), Math.min(a[2], q[2]), Math.max(a[3], q[3]), Math.max(a[4], q[4]), Math.max(a[5], q[5])], [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]); }
+  return d;
+};
+// for the dresser: how big a prop is, and everything placed so far as boxes
+export const boxOf = n => fac(n).box;
+export function eachBox(scene, f) {
+  const e = new THREE.Vector3(), m = new THREE.Matrix4(), go = (q, mt) => { let a = 1e9, b = 1e9, c = 1e9, d = -1e9, g = -1e9, h = -1e9; for (let i = 0; i < 8; i++) { e.set(i & 1 ? q[3] : q[0], i & 2 ? q[4] : q[1], i & 4 ? q[5] : q[2]).applyMatrix4(mt); a = Math.min(a, e.x); b = Math.min(b, e.y); c = Math.min(c, e.z); d = Math.max(d, e.x); g = Math.max(g, e.y); h = Math.max(h, e.z); } f(a, b, c, d, g, h); };
+  for (const b of buckets.values()) { const d = fac(b.name), big = d.box[3] - d.box[0] > 3.2 || d.box[4] - d.box[1] > 3.2 || d.box[5] - d.box[2] > 3.2; for (let i = 0; i < b.m.length; i += 16) { m.fromArray(b.m, i); if (big) for (const q of d.bb) go(q, m); else go(d.box, m); } }
+  for (const s of surf.values()) for (let i = 0, k = 0; i < s.m.length; i += 16, k += 3) { const x = s.m[i + 12], y = s.m[i + 13], z = s.m[i + 14], w = s.S[k] / 2, h = s.S[k + 1] / 2, d = s.S[k + 2] / 2; f(x - w, y - h, z - d, x + w, y + h, z + d); }
+  scene.updateMatrixWorld(true);
+  scene.traverse(o => {
+    if (!o.isMesh || o.isInstancedMesh || o.material.isShaderMaterial || !o.frustumCulled) return;
+    if (o.userData.bb) { for (const q of o.userData.bb) go(q, o.matrixWorld); return; }
+    const P = o.geometry.attributes.position, I = o.geometry.index, n = I ? I.count : P.count; if (n > 240000) return;
+    for (let i = 0; i < n; i += 3) { const q = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let k = 0; k < 3; k++) { e.fromBufferAttribute(P, I ? I.getX(i + k) : i + k).applyMatrix4(o.matrixWorld); q[0] = Math.min(q[0], e.x); q[1] = Math.min(q[1], e.y); q[2] = Math.min(q[2], e.z); q[3] = Math.max(q[3], e.x); q[4] = Math.max(q[4], e.y); q[5] = Math.max(q[5], e.z); } if (Math.max(q[3] - q[0], q[4] - q[1], q[5] - q[2]) < 9) f(...q); }
+  });
+}
 export function buildAll(scene) {
-  const fac = (name) => {
-    const d = defs[name];
-    if (!d.geo) { const b = new B(); d.build(b); d.geo = b.geo(); d.tris = b.i.length / 3; }
-    return d;
-  };
   const kinds = new Set();
   for (const b of buckets.values()) {
     const d = fac(b.name), n = b.m.length / 16;
@@ -192,7 +209,7 @@ export function buildAll(scene) {
 export const setOneMat = m => { oneMat = m || matKit; };
 export function one(scene, build, o = {}) {
   const b = new B(); build(b);
-  const m = new THREE.Mesh(b.geo(), o.mat || oneMat);
+  const m = new THREE.Mesh(b.geo(), o.mat || oneMat); m.userData.bb = b.bb;
   m.customDepthMaterial = depthMesh; m.castShadow = o.shadow !== false; m.receiveShadow = true;
   stats.tris += b.i.length / 3;
   if (scene) scene.add(m);

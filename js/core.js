@@ -42,7 +42,7 @@ export function setModel(form) {
   const [x0, x1, y0, y1, S] = M.lamp; U.uLB.value.set(x0, 1 / (x1 - x0), y0, 1 / (y1 - y0));
   for (const c of [lc, fc]) { c.width = Math.min(4096, Math.round((x1 - x0) * S)); c.height = Math.min(4096, Math.round((y1 - y0) * S)); }
   lx.fillStyle = fx.fillStyle = '#000'; for (const g of [lx, fx]) { g.globalCompositeOperation = 'source-over'; g.fillRect(0, 0, lc.width, lc.height); }
-  U.tHull.value?.dispose(); U.tHull.value = hullTexture(); const H = M.hull; U.uHB.value.set(H[0], 1 / (H[1] - H[0]), H[2], 1 / (H[3] - H[2])); U.uHT.value = H[4];
+  U.tHull.value?.dispose(); U.tHull.value = hullTexture(); const H = M.hull; U.uHB.value.set(H[0], 1 / (H[1] - H[0]), H[2], 1 / (H[3] - H[2])); U.uHT.value = H[4]; U.uSec.value = M.sec || 0;
   GLSL_COMMON = common(M.indoors); for (const m of patched) m.needsUpdate = true;
 }
 
@@ -62,7 +62,7 @@ export const U = {
   uCut: { value: 3.4 }, uX0: { value: -124 }, uX1: { value: 122 }, uTop: { value: 99 },
   uTime: { value: 0 }, uLamp: { value: 1 }, uCap: { value: 1 },
   tLight: { value: null }, tFire: { value: null }, tHull: { value: null },
-  uIs: v4(), uIsY: { value: 1e4 }, uSh: v4(), uShY: { value: new THREE.Vector2(0, 1) }, uLB: v4(), uHB: v4(), uHT: { value: 1 }
+  uIs: v4(), uIsY: { value: 1e4 }, uSh: v4(), uSec: { value: 0 }, uShY: { value: new THREE.Vector2(0, 1) }, uLB: v4(), uHB: v4(), uHT: { value: 1 }
 };
 
 // ---- interior light, painted into an (x, y) map of the model ----
@@ -108,7 +108,7 @@ export function finishLight() {
 
 // ---- shader patch ----
 const common = indoors => /* glsl */`
-uniform float uCut,uX0,uX1,uTop,uTime,uLamp,uCap,uHT,uIsY;
+uniform float uCut,uX0,uX1,uTop,uTime,uLamp,uCap,uHT,uIsY,uSec;
 uniform vec4 uSh,uLB,uHB,uIs; uniform vec2 uShY;
 uniform sampler2D tLight,tFire,tHull;
 float sheerF(vec3 p){return (p.x>0.?uSh.x:uSh.y)*pow(abs(p.x)*uSh.z+1e-5,uSh.w)*clamp((p.y-uShY.x)*uShY.y,0.,1.);}
@@ -200,6 +200,32 @@ vec3 pattern(float id,vec2 q,vec2 sz,vec3 a,vec3 b){
 }
 `;
 
+// fine grain, wear and relief laid over the flat colours, faded out before it could shimmer
+const DETAIL = /* glsl */`
+float dh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float dn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(dh(i),dh(i+vec2(1.,0.)),f.x),mix(dh(i+vec2(0.,1.)),dh(i+vec2(1.,1.)),f.x),f.y);}
+vec2 dq(vec3 p,vec3 n){vec3 a=abs(n);return a.y>max(a.x,a.z)?p.xz:(a.x>a.z?p.zy:p.xy);}
+vec3 kitWear(vec3 c,vec3 p,vec3 n,float mt,float outd){
+  vec2 q=dq(p,n);float fw=max(fwidth(q.x),fwidth(q.y)),k1=clamp(1.-fw*9.,0.,1.),k2=clamp(1.-fw*1.1,0.,1.),v=1.;
+  if(k2>0.){v+=(dn(q*1.7+3.)*.6+dn(q*.42)*.4-.5)*.17*k2;if(outd>.5&&abs(n.y)<.6)v*=1.-.13*smoothstep(.35,.9,dn(vec2(q.x*2.1,q.y*.13)))*k2;}
+  if(k1>0.){float s=max(c.r,max(c.g,c.b))+1e-3,rg=(c.r-c.g)/s,br=smoothstep(.15,.40,(c.r-c.b)/s)*smoothstep(.10,.25,rg)*(1.-smoothstep(.70,.82,rg))*(1.-step(.4,mt));
+    float gr=dn(vec2(q.x*2.2,q.y*34.))*.65+dn(vec2(q.x*6.,q.y*95.))*.35;v*=1.+mix((dn(q*30.)-.5)*.10,(gr-.5)*.50,br)*k1;if(mt>.4)v*=1.+(dn(vec2(q.x*3.,q.y*80.))-.5)*.26*k1;}
+  return c*v;}
+vec3 bump(vec3 N,vec3 P,float h,float k){vec3 sx=dFdx(P),sy=dFdy(P),r1=cross(sy,N),r2=cross(N,sx);float d=dot(sx,r1),ad=abs(d);if(ad<1e-10)return N;vec2 g=clamp(vec2(dFdx(h),dFdy(h)),-.25,.25);vec3 o=(g.x*r1+g.y*r2)*k/ad;float l=length(o);if(l>.9)o*=.9/l;return normalize(N-sign(d)*o);}
+`;
+// what a wall or floor is made of, seen where the cut goes through it: planks, blocks, plate, or concrete with its bars
+const SECTION = /* glsl */`
+vec3 section(float id,vec2 p,float th,vec3 a,float k){
+  vec3 b=mix(a*.5+.02,vec3(.93,.88,.78),k);float fw=max(fwidth(p.x),fwidth(p.y)),f=clamp(1.-fw*5.,0.,1.),g=clamp(1.-fw*14.,0.,1.);if(th<.12||f<=0.)return b;
+  if(uSec>.5){b=mix(b,vec3(.60,.66,.70),.5);vec2 u=vec2(p.x/.16,p.y/.139);vec2 r=vec2(1.,1.732),h=r*.5,x=mod(u,r)-h,y=mod(u-h,r)-h,q=dot(x,x)<dot(y,y)?x:y;float e=.5-max(abs(q.x),dot(abs(q),vec2(.5,.866)));float pipe=smoothstep(.075,.065,length(vec2(fract(p.x/1.3)-.5,0.)*vec2(1.3,1.)+vec2(0.,fract(p.y/.45)*.45-.22)));b*=1.-.40*f*(1.-smoothstep(.03,.10,e));return mix(b,mod(floor(p.x/1.3),2.)>.5?vec3(.16,.45,.62):vec3(.78,.50,.16),pipe*f);}
+  if((id>.5&&id<1.5)||(id>2.5&&id<3.5)||(id>10.5&&id<12.5)||(id>14.5&&id<16.5)){vec2 u=vec2(p.x/.34+.5*mod(floor(p.y/.2),2.),p.y/.2);vec2 c=fract(u)-.5;float r=length(c*vec2(.34,.2)+vec2(.03,.12)*(dh(floor(u))-.5)*4.);b=mix(b,vec3(.66,.47,.29),.55)*(.9+.2*dh(floor(u)));b*=1.-.22*g*smoothstep(.3,1.,sin(r*170.)*.5+.5);return b*(1.-.45*f*max(ln(u.x,.03),ln(u.y,.05)));}
+  if(id>13.5&&id<14.5||(id>8.5&&id<9.5)){float h=id<10.?.12:.36,w=id<10.?.28:.62;vec2 u=vec2(p.x/w+.5*mod(floor(p.y/h),2.)+.2*dh(vec2(floor(p.y/h),3.)),p.y/h);b*=.84+.24*dh(floor(u));b*=.94+.12*dn(p*17.);return b*(1.-.30*f*max(ln(u.x,.035),ln(u.y,.05)));}
+  if((id>4.5&&id<5.5)||(id>9.5&&id<10.5)){return b*(1.-.35*f*ln((p.x+p.y)/.16,.22));}
+  float ag=dn(p*11.),sp=step(.80,dh(floor(p*21.)))*smoothstep(.46,.30,length(fract(p*21.)-.5));b*=.93+.12*ag;b=mix(b,b*mix(.72,1.12,dh(floor(p*21.)+5.)),sp*g);
+  if(th>.24){vec2 c=vec2(fract(p.x/.5)-.5,fract(p.y/.25)-.5)*vec2(.5,.25);float r=length(c);b=mix(b,vec3(.30,.20,.15),smoothstep(.032,.022,r)*f*.85);b=mix(b,vec3(.62,.44,.32),smoothstep(.016,.008,length(c+vec2(.006,-.006)))*g);}
+  return b;}
+`;
+
 export function patch(mat, o = {}) {
   mat.side = o.side ?? THREE.DoubleSide;
   mat.onBeforeCompile = s => {
@@ -208,8 +234,8 @@ export function patch(mat, o = {}) {
     v = v.replace('#include <common>', `#include <common>
       ${GLSL_COMMON}
       varying vec3 vF; varying vec3 vN2; varying vec3 vMt;
-      ${o.kit ? 'attribute vec3 aM;' : ''}
-      ${o.surface ? 'attribute vec3 iS;attribute vec3 iA;attribute vec3 iB;attribute vec3 iP;varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;' : ''}
+      ${o.kit ? 'attribute vec3 aM;varying vec3 vLp;varying vec3 vLn;' : ''}
+      ${o.surface ? 'attribute vec3 iS;attribute vec3 iA;attribute vec3 iB;attribute vec3 iP;varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;varying vec2 vTh;' : ''}
       ${o.vHead || ''}`);
     if (o.vNormal) v = v.replace('#include <beginnormal_vertex>', o.vNormal);
     if (o.vBegin) v = v.replace('#include <begin_vertex>', o.vBegin);
@@ -238,7 +264,8 @@ export function patch(mat, o = {}) {
       ${o.surface ? `
         vec3 lp=position*iS; vec3 an=abs(normal);
         if(an.y>.5){vQ=lp.xz+iS.xz*.5;vSz=iS.xz;} else if(an.z>.5){vQ=lp.xy+iS.xy*.5;vSz=iS.xy;} else {vQ=lp.zy+iS.zy*.5;vSz=iS.zy;}
-        vA=iA;vB=iB;vPat=iP.x;vCapK=iP.y;` : ''}
+        vA=iA;vB=iB;vPat=iP.x;vCapK=iP.y;vTh=vec2(min(iS.x,min(iS.y,iS.z)),iP.z);` : ''}
+      ${o.kit ? 'vLp=transformed;vLn=objectNormal;' : ''}
       ${o.vPost || ''}
       wp4.y+=sheerF(vF);
       vec4 mvPosition=viewMatrix*wp4;
@@ -252,16 +279,22 @@ export function patch(mat, o = {}) {
     f = f.replace('#include <common>', `#include <common>
       ${GLSL_COMMON}
       varying vec3 vF; varying vec3 vN2; varying vec3 vMt;
-      ${o.surface ? 'varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;' + PATTERNS : ''}
-      ${o.hull ? PATTERNS : ''}
+      ${o.surface ? 'varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;varying vec2 vTh;' + PATTERNS + DETAIL + SECTION : ''}
+      ${o.hull ? PATTERNS + DETAIL : ''}${o.kit ? 'varying vec3 vLp;varying vec3 vLn;' + DETAIL : ''}
       ${o.fHead || ''}`);
     f = f.replace('#include <clipping_planes_fragment>', `
       ${o.cull || o.noclip ? '' : o.keepX ? `if((cutAway(vF)&&vF.x>${o.keepX[0].toFixed(2)}&&vF.x<${o.keepX[1].toFixed(2)})||vF.y>uTop) discard;` : 'if(cutAway(vF)) discard;'}
       ${o.inHull ? 'if(vF.y<uHT+.1&&abs(vF.z)>hullHB(vF.x,vF.y)-.16) discard;' : ''}`);
     f = f.replace('#include <color_fragment>', `#include <color_fragment>
-      ${o.surface ? 'diffuseColor.rgb=pattern(vPat,vQ,vSz,vA,vB);' : ''}
-      ${o.fColor || ''}`);
-    f = f.replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.34,vMt.x);');
+      ${o.surface ? `diffuseColor.rgb=pattern(vPat,vQ,vSz,vA,vB);float hgt=dot(diffuseColor.rgb,vec3(.33));
+        {float fw=max(fwidth(vQ.x),fwidth(vQ.y)),k1=clamp(1.-fw*9.,0.,1.),k2=clamp(1.-fw*1.1,0.,1.);vec3 c=diffuseColor.rgb;c*=1.+(dn(vQ*1.3+vF.y*.7)*.6+dn(vQ*.37+7.)*.4-.5)*.18*k2;if(k1>0.)c*=1.+(dn(vQ*27.)-.5)*.10*k1;
+        if(min(vSz.x,vSz.y)>1.4){float ey=min(vQ.y,vSz.y-vQ.y),ex=vTh.y>.5?9.:min(vQ.x,vSz.x-vQ.x);c*=(.76+.24*smoothstep(0.,.7,ey))*(.80+.20*smoothstep(0.,.7,ex));}diffuseColor.rgb=c;}` : ''}
+      ${o.kit ? `diffuseColor.rgb=kitWear(diffuseColor.rgb,vLp,normalize(vLn),vMt.x,${o.interior ? '0.' : '1.'});` : ''}
+      ${o.fColor || ''}
+      ${o.hull && !String(o.id).startsWith('wt') ? '{vec2 q=dq(vF,normalize(vN2));float fw=max(fwidth(q.x),fwidth(q.y));diffuseColor.rgb*=1.+(dn(q*1.9)*.5+dn(q*.33)*.5-.5)*.16*clamp(1.-fw*1.1,0.,1.)+(dn(q*13.)-.5)*.12*clamp(1.-fw*6.,0.,1.);}' : ''}`);
+    if (o.surface) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      {float fw=max(fwidth(vQ.x),fwidth(vQ.y));if(fw<.06&&vPat>.5)normal=bump(normal,-vViewPosition,hgt,.030*clamp(1.-fw*16.,0.,1.));}`);
+    f = f.replace('#include <roughnessmap_fragment>', o.surface ? 'float roughnessFactor=(vPat>1.5&&vPat<2.5)||(vPat>5.5&&vPat<6.5)||(vPat>7.5&&vPat<8.5)?.38:(vPat>.5&&vPat<1.5)||(vPat>11.5&&vPat<12.5)?.55:roughness;' : 'float roughnessFactor=mix(roughness,.34,vMt.x);');
     f = f.replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vMt.x*.75;');
     f = f.replace('#include <emissivemap_fragment>', `
       totalEmissiveRadiance+=diffuseColor.rgb*vMt.y;
@@ -271,7 +304,7 @@ export function patch(mat, o = {}) {
         vec3 fr=texture2D(tFire,luv).rgb;
         float fl=.82+.18*sin(uTime*9.+vF.x*1.7)*sin(uTime*5.3+vF.z*2.1);
         float inn=indoors(vF)${o.edge ? '*step(abs(vF.z),hullHB(vF.x,vF.y)-.45)' : ''};
-        vec3 nn=normalize(vN2)*(gl_FrontFacing?1.:-1.);
+        vec3 nn=${o.surface ? 'inverseTransformDirection(normal,viewMatrix)' : 'normalize(vN2)*(gl_FrontFacing?1.:-1.)'};
         float sh=.58+.30*nn.y+.26*nn.z;
         sh=max(sh,.30);
         totalEmissiveRadiance+=diffuseColor.rgb*(lamp*uLamp*sh*1.9+fr*fl*(.75+.45*abs(nn.x))*1.7)*inn;
@@ -283,7 +316,7 @@ export function patch(mat, o = {}) {
       reflectedLight.indirectDiffuse*=mix(1.,.22+.78*op,ind); reflectedLight.indirectSpecular*=mix(1.,.25+.6*op,ind); }`);
     f = f.replace('#include <opaque_fragment>', `
       ${o.cap === false ? '' : `if(!gl_FrontFacing){ ${o.surface
-        ? 'outgoingLight=mix(vA*.5+.02,vec3(.93,.88,.78),vCapK)*uCap;'
+        ? '{vec3 ro=cameraPosition,rd=vF-ro;float t=(uCut-ro.z)/(abs(rd.z)>1e-4?rd.z:1e-4);vec3 hp=ro+rd*t;vec2 sp=hp.xy;if(t<0.||t>1.02||hp.y>uTop){float t2=(uTop-ro.y)/(abs(rd.y)>1e-4?rd.y:1e-4);sp=(ro+rd*t2).xz;}outgoingLight=section(vPat,sp,vTh.x,vA,vCapK)*uCap;}'
         : o.capColor ? `outgoingLight=vec3(${o.capColor})*uCap;` : 'outgoingLight=diffuseColor.rgb*.5*uCap+totalEmissiveRadiance*.25;'} }`}
       ${o.fEnd || ''}
       #include <opaque_fragment>`);

@@ -725,6 +725,7 @@ export function resetPeople() { people.length = wait.length = 0; for (const k in
 export function settle() {
   const c = count, T = M.target; wait.sort((a, b) => a.rank - b.rank);
   for (const p of wait) { const k = ROLE[p.role][1]; c[k] ??= 0; if (c[k] < (T[k] ?? 1e6)) { c[k]++; p.i = people.length; people.push(p); } }
+  wait.length = 0;
 }
 
 // things carried in front with both hands; a quarter added to the pose number tells the shader to raise the arms
