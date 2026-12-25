@@ -10,6 +10,9 @@ import './props2.js';
 import './props3.js';
 import './props4.js';
 import './props5.js';
+import { seaLife } from './sea.js';
+// what swims and floats around each ship
+const TROPIC = ['#f4c430', '#f08a24', '#3f9ae0', '#e86a8a', '#c9d6dc', '#5ac8b0'], SEA = { titanic: { top: ['eIce', 'eGullW'], boats: 6, deep: ['eShark', 'eSquid', 'eJelly'] }, cruise: { top: ['eSail', 'eSail', 'eJetski', 'eJetski', 'eRow'], boats: 14, fish: TROPIC, deep: ['eTurt', 'eTurt', 'eShark'] }, junk: { top: ['eRow', 'eFly', 'eRow'], boats: 6, fish: TROPIC, deep: ['eTurt', 'eShark'], whale: 0 }, victory: { top: ['eRow'], boats: 2, whale: 0 }, ohio: { top: ['ePot', 'ePot', 'eBuoy', 'eSail'], boats: 12, dolph: 0, whale: 0 }, akron: { top: ['eSail', 'eSail', 'eBuoy', 'eRow'], boats: 16 }, yamato: { fish: TROPIC }, iowa: {}, nimitz: { fish: TROPIC } };
 
 const PI = Math.PI, H = PI / 2;
 let s0 = 7; const rd = () => { s0 |= 0; s0 = s0 + 0x6D2B79F5 | 0; let t = Math.imul(s0 ^ s0 >>> 15, 1 | s0); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -113,12 +116,13 @@ export const report = { rooms: 0, put: 0, people: 0, by: {} };
 // real crews and buildings whose head count is right already
 const COUNTED = new Set(['titanic', 'yamato', 'iowa', 'nimitz', 'ohio', 'victory', 'empire-state', 'akron', 'saturn-v', 'jumbo', 'ice', 'oil-platform']);
 
-export function dressAll(scene, id, conf = {}, more = null, form = {}) {
+export function dressAll(scene, id, conf = {}, more = null, form = {}, world = null) {
   s0 = id.length * 977 + 5; Object.assign(report, { rooms: 0, put: 0, people: 0, by: {}, more: 0, miss: 0 }); const base = conf.style === undefined ? MODEL[id] : conf.style;
   const grid = new Grid(); eachBox(scene, (...q) => grid.add(...q));
   const path = p => { const L = Math.hypot(p.to[0] - p.x, p.to[2] - p.z), n = Math.max(1, Math.ceil(L)); for (let i = 0; i <= n; i++) { const k = i / n, x = lerp(p.x, p.to[0], k), y = lerp(p.y, p.to[1], k), z = lerp(p.z, p.to[2], k); grid.add(x - .32, y, z - .32, x + .32, y + 1.85 * p.scale, z + .32); if (L < .1) break; } };
   for (const p of people) path(p);
   if (more) { const at = people.length; more(Object.assign(helper(scene, grid), { ground: form.ground })); settle(); for (let i = at; i < people.length; i++) path(people[i]); }
+  if (world?.draft && SEA[id] !== null) seaLife(helper(scene, grid), world, form.hb || (() => 0), SEA[id]);
   if (base === null || base === undefined) return;
   const list = rooms.filter(r => r.o && r.h > 1.9 && r.L > 1.6 && r.D > 1.5);
   for (const r of list) r.o.wall ? dressRoom(r, grid, conf, id, base) : hullRoom(r, grid, conf, id, base);
@@ -137,6 +141,9 @@ function helper(s, grid) {
     scatter(list, [x0, x1], [z0, z1], y, n, o = {}) { let got = 0; for (let t = 0; t < n * 5 && got < n; t++) { const x = ra(x0, x1), z = ra(z0, z1), Y = typeof y === 'function' ? y(x, z) : y; if (Y === null || Y === undefined) continue; if (C.put(pk(list), x, Y, z, o.ry ?? ra(0, 6.28), o.tint, o.s ? ra(...o.s) : 1)) got++; } return got; },
     folk(roles, [x0, x1], [z0, z1], y, n, o = {}) { let got = 0; for (let t = 0; t < n * 6 && got < n; t++) { const x = ra(x0, x1), z = ra(z0, z1), Y = typeof y === 'function' ? y(x, z) : y; if (Y === null || Y === undefined) continue; grid.r = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; if (grid.hit(x - .28, Y + .08, z - .28, x + .28, Y + 1.6, z + .28)) continue; const act = Array.isArray(o.act) ? pk(o.act) : o.act || 'idle', q = { act, where: o.where || '', yaw: o.yaw ?? ra(-3.1, 3.1), must: got < (o.must ?? 2) ? 1 : 0, note: Array.isArray(o.note) ? o.note[got] || '' : o.note || '', tool: Array.isArray(o.tool) ? pk(o.tool) : o.tool || '', seed: rd(), phase: rd() }; if (act === 'walk' || act === 'carry' || act === 'push') { const X = clamp(x + ra(3, 7) * (rd() < .5 ? -1 : 1), x0, x1), Q = clamp(z + ra(-1.5, 1.5), z0, z1), YY = typeof y === 'function' ? y(X, Q) : y; if (YY === null || YY === undefined || Math.abs(YY - Y) > 1.2 || grid.hit(Math.min(x, X) - .2, Math.min(Y, YY) + .15, Math.min(z, Q) - .2, Math.max(x, X) + .2, Math.max(Y, YY) + 1.5, Math.max(z, Q) + .2)) continue; q.to = [X, YY, Q]; } else grid.add(x - .28, Y, z - .28, x + .28, Y + 1.7, z + .28); person(pk(roles), x, Y, z, q); got++; report.people++; } return got; },
     who(role, x, y, z, o = {}) { person(role, x, y, z, { must: 1, seed: rd(), phase: rd(), ...o }); grid.add(x - .28, y, z - .28, x + .28, y + 1.7, z + .28); report.people++; },
+    // things standing about in every room whose name matches, so many to a metre; and things hanging from its ceiling, o.dy below it
+    fill(re, list, per, o = {}) { let got = 0; for (const r of rooms) { if (!re.test(r.name)) continue; const x0 = Math.max(r.x0, o.x?.[0] ?? -1e9), x1 = Math.min(r.x1, o.x?.[1] ?? 1e9), z0 = Math.max(r.z0, o.z?.[0] ?? -1e9) + .35, z1 = Math.min(r.z1, o.z?.[1] ?? M.cut.def) - .3, n = Math.max(o.min ?? 1, Math.round(per * (x1 - x0))); if (x1 - x0 < 1 || z1 < z0) continue; let k = 0; for (let t = 0; t < n * 7 && k < n; t++) { const x = ra(x0 + .35, x1 - .35), z = ra(z0, z1); if (r.ok && !r.ok(x, z, .35)) continue; if (C.put(pk(list), x, (r.y ?? 0) + .035, z, o.ry ?? ra(0, 6.28), o.tint, o.s ? ra(...o.s) : 1)) k++; } got += k; } return got; },
+    hang(re, list, step, o = {}) { let got = 0; for (const r of rooms) { if (!re.test(r.name)) continue; const n = Math.max(1, Math.round((r.x1 - r.x0) / step)); for (const z of o.z || [-.7]) for (let i = 0; i < n; i++) { const x = r.x0 + (r.x1 - r.x0) * (i + .5) / n; if (r.ok && !r.ok(x, z, .3)) continue; got += C.put(Array.isArray(list) ? pk(list) : list, x, r.y + r.h - (o.dy ?? .06), z, o.ry ?? 0, o.tint, o.k ?? 1); } } return got; },
     build: (f, o) => one(s, f, o), named: re => rooms.filter(r => re.test(r.name)) };
   return C;
 }

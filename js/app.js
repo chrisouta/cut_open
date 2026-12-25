@@ -11,6 +11,7 @@ import { buildPeople, people, posOf, ROLE, count, ACT, resetPeople } from './peo
 import { buildWorld, E } from './world.js';
 import { Post } from './post.js';
 import { dressAll, report } from './dress.js';
+import { seaTick, seaClear } from './sea.js';
 
 // id, name, short name, silhouette (60 x 22), loader
 const LIST = [
@@ -91,16 +92,16 @@ S.nightNow = S.night ? 1 : 0;
 const tick = () => new Promise(r => setTimeout(r, 0));
 function clear() {
   const keep = new Set([sun, sun.target, hemi]); for (const o of [...scene.children]) { if (keep.has(o)) continue; scene.remove(o); o.traverse(m => { m.geometry?.dispose(); if (m.isInstancedMesh) m.dispose(); for (const q of [m.material ?? []].flat()) for (const k of ['map', 'alphaMap', 'emissiveMap']) if (q[k]?.isCanvasTexture) q[k].dispose(); if (m.isMesh && m.material.isShaderMaterial) { for (const k in m.material.uniforms) { const v = m.material.uniforms[k].value; if (v?.isCanvasTexture) v.dispose(); } m.material.dispose(); } }); }
-  resetKit(); resetPeople(); rooms.length = 0; S.crowd = [];
+  resetKit(); resetPeople(); seaClear(); rooms.length = 0; S.crowd = [];
 }
 // models with a second helping of detail, kept in a file of their own
-const MORE = new Set(['cathedral', 'pyramid', 'jumbo', 'castle', 'mont', 'river', 'station', 'moonbase', 'himeji']);
+const MORE = new Set(['cathedral', 'pyramid', 'jumbo', 'castle', 'mont', 'river', 'station', 'moonbase', 'himeji', 'junk', 'victory', 'ohio', 'akron', 'saturn-v', 'colosseum']);
 async function build(entry) {
   const say = async (t, v) => { $('loadt').textContent = t; $('loadp').value = v; await tick(); await tick(); };
   $('loadh').textContent = entry[1]; await say('Fetching the drawings', 3);
   const [mod, more] = await Promise.all([entry[4](), MORE.has(entry[0]) ? import(`./more/${entry[0]}.js`) : null]); D = mod.default; clear(); setModel(D.form);
   const steps = [...D.steps,
-    ['Hanging the pictures', () => { dressAll(scene, entry[0], D.dress, more?.default, D.form); }],
+    ['Hanging the pictures', () => { dressAll(scene, entry[0], D.dress, more?.default, D.form, D.world); }],
     ['Carrying in the furniture', () => { finishLight(); buildAll(scene); }],
     ['Sending everyone to work', () => { S.crowd = buildPeople(scene).meshes; }],
     ['Setting the model on its stand', () => { world = buildWorld(scene, D.world); if (!scene.environment) { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); } }]];
@@ -228,7 +229,7 @@ function update(dt) {
   S.nightNow = near(S.nightNow, S.night ? 1 : 0, 2.6, dt); const n = S.nightNow; E.uNight.value = n; root.classList.toggle('night', S.night || !!D?.world?.space);
   sun.color.copy(day).lerp(moon, n); sun.intensity = lerp(3.1, .30, n); hemi.intensity = lerp(.75, .06, n); scene.environmentIntensity = lerp(.42, .045, n); U.uLamp.value = lerp(.62, 1.5, n); U.uCap.value = lerp(.95, .34, n);
   post.mOut.uniforms.uBl.value = lerp(.42, 1.1, n); post.mBright.uniforms.k.value = lerp(1.35, .7, n); post.mOut.uniforms.uEx.value = lerp(1, 1.15, n);
-  D.update?.(S.t, dt); world.update(cam);
+  D.update?.(S.t, dt); seaTick(S.t); world.update(cam);
   // camera
   if (fly) { fly.k = Math.min(1, fly.k + dt / fly.sec); const k = ez(fly.k); cam.position.lerpVectors(fly.a, fly.b, k); ctl.target.lerpVectors(fly.ta, fly.tb, k); cam.position.addScaledVector(V(0, .35, 1), Math.sin(k * Math.PI) * Math.min(28, fly.ta.distanceTo(fly.tb) * .22)); if (fly.k >= 1) fly = null; }
   if (S.follow) { const q = posOf(S.follow, S.t); q.y += .95 + sheer(q.x, q.y); if (fly) fly.tb.copy(q); else { const d = q.sub(ctl.target).multiplyScalar(1 - Math.exp(-6 * dt)); ctl.target.add(d); cam.position.add(d); } }
