@@ -1,0 +1,11 @@
+// The abbey rock's second helping: gulls, sheep, fishermen, gardens on the slope, and saints in the church.
+import '../props5.js';
+const PI = Math.PI, H = PI / 2;
+export default c => {
+  const { put, row, scatter, folk } = c, g = c.ground; c.zone = 'O'; const flat = k => (x, z) => { const v = g(x, z); return v !== undefined && Math.abs(v - g(x + .8, z)) + Math.abs(v - g(x, z + .8)) < k ? v : null; }, sand = (x, z) => { const v = flat(.3)(x, z); return v !== null && v < 1.4 ? v : null; }, slope = (x, z) => { const v = flat(1.6)(x, z); return v !== null && v > 1 ? v : null; };
+  scatter(['zGull', 'zGull', 'zGull', 'zCrab', 'zBask', 'zBuck'], [-90, 91], [-60, 40], sand, 110, { tint: ['#a9b4b0', '#d8e0dc'] }); scatter(['zGull'], [-60, 66], [-30, 20], slope, 24, {}); scatter(['zSheep', 'zSheep', 'zFence', 'zReeds'], [-90, -58], [-50, 30], flat(.5), 40, {});
+  scatter(['bush', 'zApple', 'tree', 'zVeg', 'zFlow', 'bush', 'cypress'], [-60, 74], [-50, 30], slope, 90, { tint: ['#6d8a45', '#86a050', '#5a7a3a', '#e8c040', '#c9302a'], s: [.7, 1.1] });
+  folk(['pilg', 'peas', 'peasw', 'kidm', 'pilg', 'peas'], [-90, 91], [-56, 38], (x, z) => { const v = sand(x, z); return v === null ? null : v + .03; }, 70, { act: ['walk', 'walk', 'haul', 'shovel', 'wave', 'carry'], where: 'The sands', must: 6, tool: ['', 'basket', 'cane', 'load', ''], note: ['Digging for cockles before the sea comes back.', 'The tide here comes in as fast as a horse can trot. He is walking quickly.', 'Selling cockle shells to pilgrims.', 'Racing the tide for fun. His mother does not know.', 'Knows the safe path and charges for it.', 'Lost one sandal in the sand.'] });
+  c.zone = 'M'; for (let i = 0; i < 6; i++) { put('wFresco', -25 + i * 6.6, 47.3, -8.4, 0, null, 1.2); put('fCandles', -22 + i * 6.6, 46.05, -8, 0); } scatter(['fCandles', 'fBenchW', 'zCat', 'fChestM'], [-27, 30], [-8, -4], 46.05, 16, { ry: 0, tint: ['#3a3634'] });
+  scatter(['zFlow', 'zPotF', 'zHedge', 'zCatS', 'zVeg'], [-55, -30], [-8, -.8], 46.25, 14, { tint: ['#c9302a', '#e8c040', '#8a5aa8', '#f4efe4'] }); scatter(['zOwl', 'zGull'], [3, 13], [-7, -.5], 67.1, 5, {}); scatter(['zRat', 'zRat', 'fBarrels', 'zCrate'], [-49, -35], [-8, 0], 5.05, 10, { ry: 0, tint: ['#8a7a5a'] });
+};

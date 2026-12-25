@@ -100,8 +100,8 @@ function depthMat(cull, inst, big) {
         vec4 wp4=vec4(transformed,1.);
         ${inst ? 'wp4=instanceMatrix*wp4;' : ''}
         wp4=modelMatrix*wp4; vF=wp4.xyz;
-        ${cull ? 'if(cutAway((modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz+vec3(0.,.12,-.05))) vF=vec3(0.,999.,0.);' : ''}
-        ${big ? 'if((modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).z-1.2>uCut) vF=vec3(0.,999.,0.);' : ''}
+        ${cull ? 'if(cutAway((modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz+vec3(0.,.12,-.05))) vF=vec3(0.,1e6,0.);' : ''}
+        ${big ? 'if((modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).z-1.2>uCut) vF=vec3(0.,1e6,0.);' : ''}
         wp4.y+=sheerF(wp4.xyz);
         vec4 mvPosition=viewMatrix*wp4; gl_Position=projectionMatrix*mvPosition;`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${GLSL_COMMON}\nvarying vec3 vF;`)

@@ -212,6 +212,16 @@ vec3 kitWear(vec3 c,vec3 p,vec3 n,float mt,float outd){
   if(k1>0.){float s=max(c.r,max(c.g,c.b))+1e-3,rg=(c.r-c.g)/s,br=smoothstep(.15,.40,(c.r-c.b)/s)*smoothstep(.10,.25,rg)*(1.-smoothstep(.70,.82,rg))*(1.-step(.4,mt));
     float gr=dn(vec2(q.x*2.2,q.y*34.))*.65+dn(vec2(q.x*6.,q.y*95.))*.35;v*=1.+mix((dn(q*30.)-.5)*.10,(gr-.5)*.50,br)*k1;if(mt>.4)v*=1.+(dn(vec2(q.x*3.,q.y*80.))-.5)*.26*k1;}
   return c*v;}
+// solid rock: blocks with fine cracks between them, grain, a vein of quartz, and once in a while a geode
+vec3 rk(vec3 c,vec2 p){
+  float fw=max(fwidth(p.x),fwidth(p.y)),k1=clamp(1.-fw*1.5,0.,1.),k2=clamp(1.-fw*8.,0.,1.);if(k1<=0.)return c;
+  vec2 w=p+.9*vec2(dn(p*.6),dn(p*.6+9.))-.45;
+  for(int s=0;s<2;s++){vec2 q=w*(s==0?vec2(.42,.6):vec2(1.35,1.8)),i=floor(q),f=q-i;float a=9.,b=9.;vec2 id=vec2(0.);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(float(x),float(y)),o=g+vec2(dh(i+g),dh(i+g+17.))*.86-f;float d=dot(o,o);if(d<a){b=a;a=d;id=i+g;}else if(d<b)b=d;}
+    float e=sqrt(b)-sqrt(a),k=s==0?k1:clamp(1.-fw*4.,0.,1.);c*=1.+(dh(id+3.)-.5)*(s==0?.20:.13)*k;c*=1.-(s==0?.34:.20)*k*smoothstep(s==0?.05:.07,.0,e);c*=1.+.10*k*smoothstep(.16,.07,e)*step(.07,e);}
+  float v=abs(sin(p.x*.19+p.y*.37+4.*dn(p*.12)));c=mix(c,vec3(.90,.88,.83),smoothstep(.028,.010,v)*k1*.55);
+  vec2 gq=p/vec2(11.,8.),gi=floor(gq),gf=(gq-gi-.5)*vec2(11.,8.)-(vec2(dh(gi+5.),dh(gi+8.))-.5)*vec2(7.,4.);float r=length(gf*vec2(.8,1.))*(1.+.12*sin(atan(gf.y,gf.x)*5.)),R=.45+.5*dh(gi+2.);
+  if(dh(gi)>.74&&r<R){vec3 cr=dh(gi+1.)>.6?vec3(.58,.30,.82):dh(gi+1.)>.3?vec3(.25,.66,.80):vec3(.86,.62,.24);float an=atan(gf.y,gf.x);vec3 g=r>R*.86?c*.55:r>R*.74?vec3(.88,.85,.80):cr*(.55+.75*dh(vec2(floor(an*5.),floor(r*9.))));if(r<R*.26)g=cr*.22;c=mix(c,g,k1);}
+  c*=1.+(dh(floor(p*34.))-.5)*.26*k2;c*=1.+(dn(p*5.)-.5)*.14*k1;return c;}
 vec3 bump(vec3 N,vec3 P,float h,float k){vec3 sx=dFdx(P),sy=dFdy(P),r1=cross(sy,N),r2=cross(N,sx);float d=dot(sx,r1),ad=abs(d);if(ad<1e-10)return N;vec2 g=clamp(vec2(dFdx(h),dFdy(h)),-.25,.25);vec3 o=(g.x*r1+g.y*r2)*k/ad;float l=length(o);if(l>.9)o*=.9/l;return normalize(N-sign(d)*o);}
 `;
 // what a wall or floor is made of, seen where the cut goes through it: planks, blocks, plate, or concrete with its bars

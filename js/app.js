@@ -93,12 +93,14 @@ function clear() {
   const keep = new Set([sun, sun.target, hemi]); for (const o of [...scene.children]) { if (keep.has(o)) continue; scene.remove(o); o.traverse(m => { m.geometry?.dispose(); if (m.isInstancedMesh) m.dispose(); for (const q of [m.material ?? []].flat()) for (const k of ['map', 'alphaMap', 'emissiveMap']) if (q[k]?.isCanvasTexture) q[k].dispose(); if (m.isMesh && m.material.isShaderMaterial) { for (const k in m.material.uniforms) { const v = m.material.uniforms[k].value; if (v?.isCanvasTexture) v.dispose(); } m.material.dispose(); } }); }
   resetKit(); resetPeople(); rooms.length = 0; S.crowd = [];
 }
+// models with a second helping of detail, kept in a file of their own
+const MORE = new Set(['cathedral', 'pyramid', 'jumbo', 'castle', 'mont', 'river', 'station', 'moonbase', 'himeji']);
 async function build(entry) {
   const say = async (t, v) => { $('loadt').textContent = t; $('loadp').value = v; await tick(); await tick(); };
   $('loadh').textContent = entry[1]; await say('Fetching the drawings', 3);
-  D = (await entry[4]()).default; clear(); setModel(D.form);
+  const [mod, more] = await Promise.all([entry[4](), MORE.has(entry[0]) ? import(`./more/${entry[0]}.js`) : null]); D = mod.default; clear(); setModel(D.form);
   const steps = [...D.steps,
-    ['Hanging the pictures', () => { dressAll(scene, entry[0], D.dress); }],
+    ['Hanging the pictures', () => { dressAll(scene, entry[0], D.dress, more?.default, D.form); }],
     ['Carrying in the furniture', () => { finishLight(); buildAll(scene); }],
     ['Sending everyone to work', () => { S.crowd = buildPeople(scene).meshes; }],
     ['Setting the model on its stand', () => { world = buildWorld(scene, D.world); if (!scene.environment) { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); } }]];
@@ -236,7 +238,9 @@ function update(dt) {
   // only draw what can be seen
   const closed = U.uCut.value > Q.max - 1.4 && S.deck == null, deck = S.topNow < lid, Zn = M.zone;
   for (const g of groups) { let v = g.zone === 'O' || (deck ? true : closed ? false : g.zone === 'S' ? U.uCut.value > Zn.sCut : g.zone === 'P' ? U.uCut.value < Zn.pCut : true); if (v && g.lod) v = cam.position.distanceTo(g.s.center) - g.s.radius < g.lod; g.mesh.visible = v; }
-  let cuts = 6; for (const c of S.crowd) { const d = cam.position.distanceTo(c.s.center) - c.s.radius, far = d > (small ? 70 : 110); let nr = !small && d < 18; if (nr && !c.ul) { if (cuts-- > 0) c.ul = c.near(); else nr = false; } if (c.ul) c.ul.visible = nr; c.hi.visible = !far && !nr; c.lo.visible = far; }
+  // close-up figures for the nearest groups only, up to a couple of hundred people at a time
+  let cuts = 6, left = 220; const by = S.crowd; for (const c of by) c.d = cam.position.distanceTo(c.s.center) - c.s.radius; for (const c of by) c.q = cam.position.distanceTo(c.s.center); const ns = small ? [] : by.filter(c => c.d < 18).sort((a, b) => a.q - b.q); for (const c of by) c.nr = false; for (const c of ns) { if (left < 0) break; const n = c.hi.geometry.instanceCount; if (n > left + 60) continue; left -= n; if (!c.ul) { if (cuts-- > 0) c.ul = c.near(); else continue; } c.nr = true; }
+  for (const c of by) { const far = c.d > (small ? 70 : 110); if (c.ul) c.ul.visible = c.nr; c.hi.visible = !far && !c.nr; c.lo.visible = far; }
 }
 let last = 0, frames = 0, live = false;
 function frame(now) {

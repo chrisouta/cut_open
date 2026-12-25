@@ -1,7 +1,7 @@
 // The dresser: once a model has built its rooms and furniture, this goes round every room, finds the wall, ceiling and
 // floor that is still bare, and fits it out to suit the period and what the room is for. It never puts one thing through
 // another: everything already there, people and their paths included, is kept as boxes in a grid.
-import { put, slab, boxOf, eachBox } from './kit.js';
+import { put, slab, one, setZone, boxOf, eachBox } from './kit.js';
 import { rooms } from './plan.js';
 import { people, person, settle, posOf, ACT } from './people.js';
 import { M, clamp, lerp } from './core.js';
@@ -9,6 +9,7 @@ import './props.js';
 import './props2.js';
 import './props3.js';
 import './props4.js';
+import './props5.js';
 
 const PI = Math.PI, H = PI / 2;
 let s0 = 7; const rd = () => { s0 |= 0; s0 = s0 + 0x6D2B79F5 | 0; let t = Math.imul(s0 ^ s0 >>> 15, 1 | s0); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
@@ -112,14 +113,32 @@ export const report = { rooms: 0, put: 0, people: 0, by: {} };
 // real crews and buildings whose head count is right already
 const COUNTED = new Set(['titanic', 'yamato', 'iowa', 'nimitz', 'ohio', 'victory', 'empire-state', 'akron', 'saturn-v', 'jumbo', 'ice', 'oil-platform']);
 
-export function dressAll(scene, id, conf = {}) {
-  s0 = id.length * 977 + 5; Object.assign(report, { rooms: 0, put: 0, people: 0, by: {} }); const base = conf.style === undefined ? MODEL[id] : conf.style; if (base === null || base === undefined) return;
+export function dressAll(scene, id, conf = {}, more = null, form = {}) {
+  s0 = id.length * 977 + 5; Object.assign(report, { rooms: 0, put: 0, people: 0, by: {}, more: 0, miss: 0 }); const base = conf.style === undefined ? MODEL[id] : conf.style;
   const grid = new Grid(); eachBox(scene, (...q) => grid.add(...q));
   const path = p => { const L = Math.hypot(p.to[0] - p.x, p.to[2] - p.z), n = Math.max(1, Math.ceil(L)); for (let i = 0; i <= n; i++) { const k = i / n, x = lerp(p.x, p.to[0], k), y = lerp(p.y, p.to[1], k), z = lerp(p.z, p.to[2], k); grid.add(x - .32, y, z - .32, x + .32, y + 1.85 * p.scale, z + .32); if (L < .1) break; } };
   for (const p of people) path(p);
+  if (more) { const at = people.length; more(Object.assign(helper(scene, grid), { ground: form.ground })); settle(); for (let i = at; i < people.length; i++) path(people[i]); }
+  if (base === null || base === undefined) return;
   const list = rooms.filter(r => r.o && r.h > 1.9 && r.L > 1.6 && r.D > 1.5);
   for (const r of list) r.o.wall ? dressRoom(r, grid, conf, id, base) : hullRoom(r, grid, conf, id, base);
   if (report.people) settle();
+}
+
+// what a model's own extras are placed with: every call looks for free space first and skips what does not fit
+function helper(s, grid) {
+  const box = (n, x, y, z, ry, k) => { const b = boxOf(n), [sx, sy, sz] = Array.isArray(k) ? k : [k, k, k], c = Math.cos(ry), q = Math.sin(ry); let a = [1e9, y + b[1] * sy, 1e9, -1e9, y + b[4] * sy, -1e9]; for (const u of [b[0] * sx, b[3] * sx]) for (const v of [b[2] * sz, b[5] * sz]) { const X = x + u * c + v * q, Z = z - u * q + v * c; a[0] = Math.min(a[0], X); a[3] = Math.max(a[3], X); a[2] = Math.min(a[2], Z); a[5] = Math.max(a[5], Z); } return a; };
+  const C = { s, grid, rd, ra, pk, rooms, one, slab, zone: 'M', pad: .03, lift: .06,
+    hit: (n, x, y, z, ry = 0, k = 1) => { grid.r = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; const a = box(n, x, y, z, ry, k), p = C.pad; return grid.hit(a[0] + p, a[1] + C.lift, a[2] + p, a[3] - p, a[4] - p, a[5] - p); },
+    force(n, x, y, z, ry = 0, tint = null, k = 1) { put(n, x, y, z, ry, Array.isArray(tint) ? pk(tint) : tint, k, { zone: C.zone }); grid.add(...box(n, x, y, z, ry, k)); report.more++; return true; },
+    put(n, x, y, z, ry = 0, tint = null, k = 1) { if (C.hit(n, x, y, z, ry, k)) { report.miss++; return false; } return C.force(n, x, y, z, ry, tint, k); },
+    // the same thing every so often along x (or along z when given a span there)
+    row(n, X, Z, step, y, ry = 0, tint = null, k = 1) { const ax = Array.isArray(X) ? 0 : 1, [a, b] = ax ? Z : X, m = Math.max(1, Math.round((b - a) / step)); let got = 0; for (let i = 0; i < m; i++) { const u = a + (b - a) * (i + .5) / m; got += C.put(Array.isArray(n) ? n[i % n.length] : n, ax ? X : u, typeof y === 'function' ? y(ax ? X : u, ax ? u : Z) : y, ax ? u : Z, ry, Array.isArray(tint) ? tint[i % tint.length] : tint, k) ? 1 : 0; } return got; },
+    scatter(list, [x0, x1], [z0, z1], y, n, o = {}) { let got = 0; for (let t = 0; t < n * 5 && got < n; t++) { const x = ra(x0, x1), z = ra(z0, z1), Y = typeof y === 'function' ? y(x, z) : y; if (Y === null || Y === undefined) continue; if (C.put(pk(list), x, Y, z, o.ry ?? ra(0, 6.28), o.tint, o.s ? ra(...o.s) : 1)) got++; } return got; },
+    folk(roles, [x0, x1], [z0, z1], y, n, o = {}) { let got = 0; for (let t = 0; t < n * 6 && got < n; t++) { const x = ra(x0, x1), z = ra(z0, z1), Y = typeof y === 'function' ? y(x, z) : y; if (Y === null || Y === undefined) continue; grid.r = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; if (grid.hit(x - .28, Y + .08, z - .28, x + .28, Y + 1.6, z + .28)) continue; const act = Array.isArray(o.act) ? pk(o.act) : o.act || 'idle', q = { act, where: o.where || '', yaw: o.yaw ?? ra(-3.1, 3.1), must: got < (o.must ?? 2) ? 1 : 0, note: Array.isArray(o.note) ? o.note[got] || '' : o.note || '', tool: Array.isArray(o.tool) ? pk(o.tool) : o.tool || '', seed: rd(), phase: rd() }; if (act === 'walk' || act === 'carry' || act === 'push') { const X = clamp(x + ra(3, 7) * (rd() < .5 ? -1 : 1), x0, x1), Q = clamp(z + ra(-1.5, 1.5), z0, z1), YY = typeof y === 'function' ? y(X, Q) : y; if (YY === null || YY === undefined || Math.abs(YY - Y) > 1.2 || grid.hit(Math.min(x, X) - .2, Math.min(Y, YY) + .15, Math.min(z, Q) - .2, Math.max(x, X) + .2, Math.max(Y, YY) + 1.5, Math.max(z, Q) + .2)) continue; q.to = [X, YY, Q]; } else grid.add(x - .28, Y, z - .28, x + .28, Y + 1.7, z + .28); person(pk(roles), x, Y, z, q); got++; report.people++; } return got; },
+    who(role, x, y, z, o = {}) { person(role, x, y, z, { must: 1, seed: rd(), phase: rd(), ...o }); grid.add(x - .28, y, z - .28, x + .28, y + 1.7, z + .28); report.people++; },
+    build: (f, o) => one(s, f, o), named: re => rooms.filter(r => re.test(r.name)) };
+  return C;
 }
 
 function dressRoom(r, grid, conf, id, base) {
@@ -178,14 +197,14 @@ function ceiling(r, sty, grid, top, zf, N) {
   const along = (n, z, d, w, drop = 0, p = .85) => { if (z > zf - .3 || z < z0 + .3) return; const m = Math.max(1, Math.round(r.L / 3)); for (let i = 0; i < m; i++) { const a = r.x0 + r.L * i / m, b = a + r.L / m; if (rd() < p && free(a, b, z - w / 2, z + w / 2, d + drop)) { N(n, (a + b) / 2, top - drop, z, 0, null, [r.L / m / 3, 1, 1]); grid.add(a, top - d - drop, z - w / 2, b, top - drop, z + w / 2); } } };
   const hang = (n, gapx, gapz, d, w, tint) => { const nx = Math.max(1, Math.round(r.L / gapx)), nz = Math.max(1, Math.round((D - .6) / gapz)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = lerp(r.x0, r.x1, (i + .5) / nx), z = lerp(z0, zf, (j + .5) / nz), k = h > 6 ? 1.7 : h > 4.4 ? 1.25 : 1; if (free(x - w * k / 2, x + w * k / 2, z - w * k / 2, z + w * k / 2, d * k)) { N(n, x, top - .02, z, 0, tint, k); grid.add(x - w / 2, top - d * k, z - w / 2, x + w / 2, top, z + w / 2); } } };
   const c = sty.ceil, w0 = r.o.lampAt === null || r.o.lampAt === undefined;
-  if (c === 'grid') { const nx = Math.max(1, Math.round(r.L / 3)), nz = Math.max(1, Math.round(D / 3)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = lerp(r.x0, r.x1, (i + .5) / nx), z = lerp(z0, zf, (j + .5) / nz), sx = r.L / nx / 3, sz = D / nz / 3; if (free(x - 1.45 * sx, x + 1.45 * sx, z - 1.45 * sz, z + 1.45 * sz, .06)) N('cGrid', x, top, z, 0, null, [sx, 1, sz]); } if (h > 3.4) { along('cDuct', z0 + D * .35, .72, .55, 0, .8); along('cTray', z0 + D * .65, .34, .4, 0, .8); } if (rd() < .8) N('cExit', r.cx + ra(-2, 2) * Math.min(1, r.L / 8), top, zf - .7); if (rd() < .6) N('cCam', r.x0 + .5, top, zf - .6, .7); if (h > 3.6 && w0) hang('cPendM', 3.4, 3.4, .85, .6, pk(['#e8b84a', '#d9dcd8', '#5a8a9a', '#c96f4a'])); }
+  if (c === 'grid') { const nx = Math.max(1, Math.round(r.L / 3)), nz = Math.max(1, Math.round(D / 3)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = lerp(r.x0, r.x1, (i + .5) / nx), z = lerp(z0, zf, (j + .5) / nz), sx = r.L / nx / 3, sz = D / nz / 3; if (free(x - 1.45 * sx, x + 1.45 * sx, z - 1.45 * sz, z + 1.45 * sz, .06)) N('cGrid', x, top, z, 0, null, [sx, 1, sz]); } if (h > 3.4) { along('cDuct', z0 + D * .35, .72, .55, 0, .8); along('cTray', z0 + D * .65, .34, .4, 0, .8); } if (rd() < .8 && r.L > 6) N('cExit', r.cx + ra(-2, 2) * Math.min(1, r.L / 8), top, zf - .7); if (rd() < .6) N('cCam', r.x0 + .5, top, zf - .6, .7); if (h > 3.6 && w0) hang('cPendM', 3.4, 3.4, .85, .6, pk(['#e8b84a', '#d9dcd8', '#5a8a9a', '#c96f4a'])); }
   else if (c === 'steel') { across('cIBeam', 2.8, pk(['#7a868a', '#8a7a4a', '#5f7480']), .36, .26); if (h > 2.7) { along('cPipe3', z0 + D * .2, .45, .6, h > 3.2 ? .34 : 0); along(h > 3.4 ? 'cDuctSq' : 'cTray', z0 + D * .48, .5, .7, h > 3.4 ? .34 : 0); along('cTray', z0 + D * .72, .36, .4, h > 3.2 ? .34 : 0); } if (h > 5) along('cHoist', z0 + D * .88, 1.5, .4, .34, .35); hang('cLampI', 3.2, 3.2, h > 3.2 ? .75 : .4, .4); }
   else if (c === 'beam') { across('cBeamW', 2.1, null, .32, .28); if (h > 3.4) { const k = Math.max(1, Math.round(r.L / 2.1)); for (let i = 1; i < k; i++) { const x = lerp(r.x0, r.x1, i / k); if (!grid.hit(x - .12, top - 1.5, z0 + .02, x + .12, top - .34, z0 + .9)) N('cBrace', x, top - .3, z0, 0, null, clamp(h / 5, .7, 1.4)); } } if (h > 2.8) hang(sty.hang || 'cWheel', 4.2, 3.6, 1.05, 1.1); }
   else if (c === 'garland') { across('cBeamW', 2.6, null, .32, .28); for (const u of [.12, .5, .88]) along('cGarl', z0 + D * u, .85, .2, .3, .9); hang('cWheel', 5, 4.4, 1.05, 1.1); }
   else if (c === 'joist') { const n = Math.max(1, Math.round(r.L / 3)); for (let i = 0; i < n; i++) { const a = r.x0 + r.L * i / n, b = a + r.L / n; if (free(a, b, z0, zf, .16)) N('cJoist', (a + b) / 2, top, z0 + full / 2, 0, null, [r.L / n / 3, 1, full]); } hang(sty.hang || 'cLantJ', 2.8, 3, 1.0, .5); }
   else if (c === 'coffer') { const nx = Math.max(1, Math.round(r.L / 2.9)), nz = Math.max(1, Math.round(D / 2.9)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = lerp(r.x0, r.x1, (i + .5) / nx), z = lerp(z0, zf, (j + .5) / nz), sx = r.L / nx / 3, sz = D / nz / 3; if (free(x - 1.45 * sx, x + 1.45 * sx, z - 1.45 * sz, z + 1.45 * sz, .14)) { N('cCoffer', x, top, z, 0, null, [sx, 1, sz]); } } if (h > 2.9) hang('cChandG', 4.4, 3.8, 1.2, 1); }
   else if (c === 'space') { along('cDuctS', z0 + D * .16, .32, .6); along('cDuctS', z0 + D * .84, .32, .6, 0, .5); along('cHandS', z0 + D * .5, .58, .2, 0, h < 4 ? .5 : 0); hang('cRingS', 2.8, 2.8, .32, .95); }
-  else if (c === 'hung') hang(sty.hang, 2.8, 3, 1.0, .5);
+  else if (c === 'hung') { if (r.y > -1.5) hang(sty.hang, 4.6, 5, 1.0, .5); }
   else if (c === 'plain') { if (h > 3.2) along('cDuctSq', z0 + D * .3, .5, .7, 0, .6); if (w0) hang('cPendM', 3.4, 3.4, .85, .6, '#e9e2cc'); }
   else if (c === 'brass') { along('cPipe3', z0 + D * .15, .45, .6); hang('cPendM', 2.6, 2.6, .85, .6, '#c99a3e'); }
   else if (c === 'dark') { along('cTray', z0 + D * .2, .36, .4); along('cDuct', z0 + D * .5, .72, .55); }
