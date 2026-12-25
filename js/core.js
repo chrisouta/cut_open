@@ -1,0 +1,296 @@
+// Shared engine: the form of the current model, seeded randomness, interior light, and the shader
+// patch every material uses.
+//
+// Units are metres. x runs along the stand (+x = bow, front of the train, Fifth Avenue), y up,
+// +z = toward the viewer, where the cut comes from. Ships are modelled "flat"; the vertex shader
+// bends them to their sheer (the sweep of the decks up toward bow and stern), so rooms can be boxes.
+import * as THREE from 'three';
+
+export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+export const lerp = (a, b, t) => a + (b - a) * t;
+
+let seed = 1912;
+export const reseed = n => { seed = n; };
+export const rnd = () => {            // mulberry32: the ship is identical on every load
+  seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+  let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+  return ((t ^ t >>> 14) >>> 0) / 4294967296;
+};
+export const rr = (a, b) => a + rnd() * (b - a);
+export const pick = a => a[Math.floor(rnd() * a.length)];
+
+// ---- the current model's form ----
+const DEF = {
+  id: '', sheer: [0, 0, 100, 2.4], sheerY: [0, 1],           // rise forward, rise aft, half length, exponent; from height, over height
+  hb: () => 0, hull: [-140, 140, 0, 24, 22.4],               // half breadth(x, y) and the box it is sampled in, with the height the shell stops at
+  lamp: [-140, 140, 0, 32, 8, 2.75, 4], indoors: 'return 1.;', // light map box, pixels per metre, lamp radius, lamp spacing; where lamplight applies
+  zone: { top: 1e4, s: 1e3, p: -1e3, span: 9, sCut: 6, pCut: -4.4 }, chunk: [45, 1e4], crowd: [70, 1e4],
+  cut: { max: 16, min: -11, def: 3.4, x: [-124.06, 122], open: 46, lifted: 62, seaMin: -13 },
+  bounds: { x: 150, y0: -6, y1: 62, z: 40, far: 620, near: 3 }, sun: { l: -150, r: 150, t: 52, b: -42, at: [0, 0, 0] }, target: {}
+};
+export const M = { ...DEF };
+export const hb = (x, y) => M.hb(x, y);
+export const sheer = (x, y) => { const [f, a, h, e] = M.sheer, [y0, r] = M.sheerY; return f || a ? (x > 0 ? f : a) * (Math.abs(x) / h) ** e * clamp((y - y0) / r, 0, 1) : 0; };
+const patched = [];
+export function setModel(form) {
+  for (const k in M) delete M[k];
+  Object.assign(M, DEF, form); for (const k of ['zone', 'cut', 'bounds', 'sun']) M[k] = { ...DEF[k], ...form[k] };
+  seed = form.seed || 1912;
+  const I = M.island; U.uIsY.value = I ? I.y : 1e4; if (I) U.uIs.value.set(...I.box);
+  U.uSh.value.set(M.sheer[0], M.sheer[1], 1 / M.sheer[2], M.sheer[3]); U.uShY.value.set(M.sheerY[0], 1 / M.sheerY[1]);
+  const [x0, x1, y0, y1, S] = M.lamp; U.uLB.value.set(x0, 1 / (x1 - x0), y0, 1 / (y1 - y0));
+  for (const c of [lc, fc]) { c.width = Math.min(4096, Math.round((x1 - x0) * S)); c.height = Math.min(4096, Math.round((y1 - y0) * S)); }
+  lx.fillStyle = fx.fillStyle = '#000'; for (const g of [lx, fx]) { g.globalCompositeOperation = 'source-over'; g.fillRect(0, 0, lc.width, lc.height); }
+  U.tHull.value?.dispose(); U.tHull.value = hullTexture(); const H = M.hull; U.uHB.value.set(H[0], 1 / (H[1] - H[0]), H[2], 1 / (H[3] - H[2])); U.uHT.value = H[4];
+  GLSL_COMMON = common(M.indoors); for (const m of patched) m.needsUpdate = true;
+}
+
+// ---- shared uniforms ----
+const HULL_W = 512, HULL_H = 48;
+function hullTexture() {
+  const d = new Uint16Array(HULL_W * HULL_H), [x0, x1, y0, y1] = M.hull;
+  for (let j = 0; j < HULL_H; j++) for (let i = 0; i < HULL_W; i++)
+    d[j * HULL_W + i] = THREE.DataUtils.toHalfFloat(hb(lerp(x0, x1, (i + .5) / HULL_W), lerp(y0, y1, (j + .5) / HULL_H)));
+  const t = new THREE.DataTexture(d, HULL_W, HULL_H, THREE.RedFormat, THREE.HalfFloatType);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+const v4 = () => ({ value: new THREE.Vector4() });
+export const U = {
+  uCut: { value: 3.4 }, uX0: { value: -124 }, uX1: { value: 122 }, uTop: { value: 99 },
+  uTime: { value: 0 }, uLamp: { value: 1 }, uCap: { value: 1 },
+  tLight: { value: null }, tFire: { value: null }, tHull: { value: null },
+  uIs: v4(), uIsY: { value: 1e4 }, uSh: v4(), uShY: { value: new THREE.Vector2(0, 1) }, uLB: v4(), uHB: v4(), uHT: { value: 1 }
+};
+
+// ---- interior light, painted into an (x, y) map of the model ----
+// Hundreds of real lamps would be far too slow, so each room paints its own colour of light here.
+const mk = () => document.createElement('canvas'), lc = mk(), fc = mk();
+const lx = lc.getContext('2d'), fx = fc.getContext('2d');
+const px = x => (x - M.lamp[0]) / (M.lamp[1] - M.lamp[0]) * lc.width, py = y => lc.height - (y - M.lamp[2]) / (M.lamp[3] - M.lamp[2]) * lc.height;
+export function lightRoom(x0, x1, y0, y1, [r, g, b], k = 1, lamps = true) {
+  const c = (f) => `rgb(${r * f * k | 0},${g * f * k | 0},${b * f * k | 0})`;
+  const gr = lx.createLinearGradient(0, py(y1), 0, py(y0));
+  gr.addColorStop(0, c(.95)); gr.addColorStop(.35, c(.72)); gr.addColorStop(1, c(.5));
+  lx.fillStyle = gr;
+  lx.fillRect(px(x0), py(y1), px(x1) - px(x0), py(y0) - py(y1));
+  if (!lamps) return;
+  lx.save(); lx.beginPath(); lx.rect(px(x0), py(y1), px(x1) - px(x0), py(y0) - py(y1)); lx.clip();
+  lx.globalCompositeOperation = 'lighter';
+  const n = Math.max(1, Math.round((x1 - x0) / M.lamp[6]));
+  for (let i = 0; i < n; i++) {
+    const cx = px(lerp(x0, x1, (i + .5) / n)), cy = py(y1 - .25), R = M.lamp[5] * lc.width / (M.lamp[1] - M.lamp[0]);
+    const g2 = lx.createRadialGradient(cx, cy, 0, cx, cy, R);
+    g2.addColorStop(0, c(.55)); g2.addColorStop(1, 'rgba(0,0,0,0)');
+    lx.fillStyle = g2; lx.fillRect(cx - R, cy - R, R * 2, R * 2);
+  }
+  lx.restore();
+}
+export function fireGlow(x, y, rad, k = 1) {
+  fx.globalCompositeOperation = 'lighter';
+  const R = rad * fc.width / (M.lamp[1] - M.lamp[0]), X = px(x), Yp = py(y);
+  const g = fx.createRadialGradient(X, Yp, 0, X, Yp, R);
+  g.addColorStop(0, `rgb(${255 * k | 0},${104 * k | 0},${24 * k | 0})`);
+  g.addColorStop(.45, `rgb(${120 * k | 0},${38 * k | 0},${6 * k | 0})`);
+  g.addColorStop(1, 'rgba(0,0,0,0)');
+  fx.fillStyle = g; fx.fillRect(X - R, Yp - R, R * 2, R * 2);
+}
+export function finishLight() {
+  for (const [k, c] of [['tLight', lc], ['tFire', fc]]) {
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = false;
+    t.minFilter = t.magFilter = THREE.LinearFilter;
+    U[k].value?.dispose(); U[k].value = t;
+  }
+}
+
+// ---- shader patch ----
+const common = indoors => /* glsl */`
+uniform float uCut,uX0,uX1,uTop,uTime,uLamp,uCap,uHT,uIsY;
+uniform vec4 uSh,uLB,uHB,uIs; uniform vec2 uShY;
+uniform sampler2D tLight,tFire,tHull;
+float sheerF(vec3 p){return (p.x>0.?uSh.x:uSh.y)*pow(abs(p.x)*uSh.z+1e-5,uSh.w)*clamp((p.y-uShY.x)*uShY.y,0.,1.);}
+vec2 lampUV(vec3 p){return vec2((p.x-uLB.x)*uLB.y,(p.y-uLB.z)*uLB.w);}
+float hullHB(float x,float y){return texture2D(tHull,vec2((x-uHB.x)*uHB.y,(clamp(y,uHB.z,uHT)-uHB.z)*uHB.w)).r;}
+// how far lamplight applies, 0 outdoors to 1 indoors
+float indoors(vec3 p){${indoors}}
+bool cutAway(vec3 p){return (p.z>uCut&&p.x>uX0&&p.x<uX1)||p.y>uTop||(p.y>uIsY&&p.x>uIs.x&&p.x<uIs.y&&p.z>uIs.z&&p.z<uIs.w);}
+`;
+export let GLSL_COMMON = '';
+
+const PATTERNS = /* glsl */`
+float ln(float v,float w){float f=fwidth(v);float d=abs(fract(v-.5)-.5);return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.-f*2.2,0.,1.);}
+float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
+// pattern: q = metres across the face, sz = face size, a/b = the two colours
+vec3 pattern(float id,vec2 q,vec2 sz,vec3 a,vec3 b){
+  float fw=max(fwidth(q.x),fwidth(q.y));
+  if(id<.5) return a;
+  if(id<1.5){ // planking along x
+    vec2 u=vec2(q.x/4.,q.y/.18);float r=floor(u.y);
+    float t=h1(vec2(r,floor(u.x+h1(vec2(r,3.)))));
+    vec3 c=mix(a,b,t*.55*clamp(1.-fw*5.,0.25,1.));
+    return mix(c,b*.45,ln(u.y,.05)*.8);}
+  if(id<2.5){ // checker tile
+    vec2 u=q/.45;float k=mod(floor(u.x)+floor(u.y),2.);k=mix(k,.5,clamp(fw*3.,0.,1.));
+    return mix(a,b,k)*(1.-.35*max(ln(u.x,.02),ln(u.y,.02)));}
+  if(id<3.5){ // carved panelling with wainscot
+    float y=q.y;vec3 c=a;
+    float n=max(1.,floor(sz.x/.85+.5));float px=fract(q.x/sz.x*n);float dx=min(px,1.-px)*sz.x/n;
+    float lo=step(y,.95);float dy=lo>.5?min(y-.14,.88-y):min(y-1.04,sz.y-.32-y);
+    float d=min(dx-.07,dy);float e=max(fw,.012);
+    float inr=smoothstep(0.,e,d);c=mix(a,b,inr*.55);
+    c*=1.+.28*(smoothstep(0.,e,d)-smoothstep(.035,.035+e,d))*clamp(1.-fw*9.,0.,1.);
+    c=mix(c,b*1.25,smoothstep(e,0.,abs(y-.98)-.02));
+    c=mix(c,b*1.3,step(sz.y-.24,y)*(.6+.4*step(.5,fract(q.x*4.))*clamp(1.-fw*8.,0.,1.)));
+    return c;}
+  if(id<4.5){ // striped wallpaper over a white dado
+    float s=step(.5,fract(q.x/.3));s=mix(s,.5,clamp(fw*5.,0.,1.));
+    vec3 c=mix(a,b,s*.75);
+    vec2 u=vec2(q.x/.3-.25,q.y/.3);vec2 g=fract(u)-.5;c=mix(c,b*.8,smoothstep(.13,.08,length(g))*clamp(1.-fw*12.,0.,1.));
+    vec3 w=vec3(.82,.79,.72);
+    c=mix(c,w,step(q.y,.85));c=mix(c,w*.7,smoothstep(.03,0.,abs(q.y-.87)));
+    c=mix(c,w,step(sz.y-.2,q.y));return c;}
+  if(id<5.5){ // riveted steel plate
+    vec2 u=vec2(q.x/2.4+.5*mod(floor(q.y/1.25),2.),q.y/1.25);
+    vec3 c=a*(.95+.1*h1(floor(u)));
+    c=mix(c,b,.55*max(ln(u.x,.006),ln(u.y,.010)));
+    vec2 r=vec2(fract(q.x/.14)-.5,(fract(u.y)-.06)*1.25/.14);
+    c*=1.-.35*smoothstep(.32,.18,length(r))*clamp(1.-fw*14.,0.,1.);
+    float st=h1(vec2(floor(q.x*3.),1.));c*=1.-.12*st*smoothstep(0.,.9,1.-fract(u.y));return c;}
+  if(id<6.5){ // glazed tile with a patterned frieze
+    vec2 u=q/.16;vec3 c=mix(a,b,.25*h1(floor(u))*clamp(1.-fw*6.,0.,1.));
+    c*=1.-.3*max(ln(u.x,.05),ln(u.y,.05));
+    float z=step(1.25,q.y)*step(q.y,1.65);
+    vec2 g=abs(fract(q/.4)-.5);float m=step(g.x+g.y,.32);m=mix(m,.5,clamp(fw*4.,0.,1.));
+    return mix(c,mix(b,vec3(.75,.6,.25),m),z);}
+  if(id<7.5){ // carpet
+    vec2 u=q/1.1;vec2 g=fract(u)-.5;float r=length(g);float an=atan(g.y,g.x);
+    float m=smoothstep(.02,-.02,r-.3-.06*cos(an*8.))-smoothstep(.02,-.02,r-.2-.04*cos(an*8.))+smoothstep(.02,-.02,r-.09);
+    vec2 g2=fract(u+.5)-.5;m+=smoothstep(.02,-.02,abs(g2.x)+abs(g2.y)-.14);
+    m=mix(m,.3,clamp(fw*2.,0.,1.));
+    vec2 e=min(q,sz-q);float bd=step(min(e.x,e.y),.3);
+    return mix(mix(a,b,clamp(m,0.,1.)*.8),b,bd*.75*step(1.8,min(sz.x,sz.y)));}
+  if(id<8.5){ // linoleum tile, dining saloon
+    vec2 u=q/.9;vec2 g=abs(fract(u)-.5);float k=step(max(g.x,g.y),.34);float s=step(g.x+g.y,.3);
+    k=mix(k,.5,clamp(fw*1.5,0.,1.));s=mix(s,.3,clamp(fw*1.5,0.,1.));
+    vec3 c=mix(a,b,k);return mix(c,vec3(.80,.72,.56),s*.9);}
+  if(id<9.5){ // firebrick
+    vec2 u=vec2(q.x/.3+.5*mod(floor(q.y/.11),2.),q.y/.11);
+    return mix(mix(a,b,h1(floor(u))*.6),a*.35,max(ln(u.x,.04),ln(u.y,.1))*.8);}
+  if(id<10.5){ // chequer plate / grating
+    vec2 u=q/.12;float k=max(ln(u.x,.18),ln(u.y,.18));return mix(a,b,k*.8);}
+  if(id<11.5){ // tongue-and-groove boarding, painted
+    vec3 c=mix(a,a*.62,ln(q.x/.16,.05)*.8);c=mix(c,b,step(q.y,1.1)*.8);
+    return mix(c,b*.6,smoothstep(.03,0.,abs(q.y-1.12)));}
+  if(id<12.5){ // parquet
+    vec2 u=q/.5;float k=mod(floor(u.x)+floor(u.y),2.);vec2 f=k>.5?u:u.yx;
+    float t=h1(vec2(floor(f.x*5.),floor(f.y)));return mix(mix(a,b,t*.7*clamp(1.-fw*4.,0.2,1.)),b*.5,ln(f.x*5.,.05)*.5);}
+  if(id>13.5&&id<14.5){ // coursed stone blocks
+    float r=floor(q.y/.42);vec2 u=vec2(q.x/.95+.5*mod(r,2.)+.2*h1(vec2(r,7.)),q.y/.42);vec3 c=mix(a,b,h1(floor(u)));c*=.95+.09*h1(floor(q*4.));return c*(1.-.32*max(ln(u.x,.03),ln(u.y,.06)));}
+  if(id>14.5&&id<15.5){ // timber frame with plaster between
+    vec2 g=vec2(fract(q.x/1.5+.5)-.5,fract(q.y/1.45+.5)-.5)*vec2(1.5,1.45);float k=step(abs(g.x),.09)+step(abs(g.y),.09);float cel=floor(q.x/1.5+.5)+floor(q.y/1.45+.5);vec2 f=vec2(fract(q.x/1.5),fract(q.y/1.45));float dg=h1(vec2(floor(q.x/1.5),floor(q.y/1.45)));if(dg>.6)k+=step(abs(f.x-(dg>.8?f.y:1.-f.y)),.07);
+    return mix(a*(.95+.08*h1(floor(q*5.))),b,clamp(k,0.,1.));}
+  if(id>15.5&&id<16.5){ // thatch, shingles or tiles in rows
+    float r=floor(q.y/.3);vec2 u=vec2(q.x/.26+.5*mod(r,2.),q.y/.3);vec3 c=mix(a,b,h1(floor(u)));return c*(1.-.4*smoothstep(.75,1.,fract(u.y))-.2*ln(u.x,.05));}
+  // girder plate with lightening holes
+  vec2 g=vec2((fract(q.x/1.83)-.5)*1.83,q.y-sz.y*.5);float o=smoothstep(1.,.92,length(g/vec2(.55,.42)));
+  return mix(a,b,o);
+}
+`;
+
+export function patch(mat, o = {}) {
+  mat.side = o.side ?? THREE.DoubleSide;
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, U, o.uniforms || {});
+    let v = s.vertexShader, f = s.fragmentShader;
+    v = v.replace('#include <common>', `#include <common>
+      ${GLSL_COMMON}
+      varying vec3 vF; varying vec3 vN2; varying vec3 vMt;
+      ${o.kit ? 'attribute vec3 aM;' : ''}
+      ${o.surface ? 'attribute vec3 iS;attribute vec3 iA;attribute vec3 iB;attribute vec3 iP;varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;' : ''}
+      ${o.vHead || ''}`);
+    if (o.vNormal) v = v.replace('#include <beginnormal_vertex>', o.vNormal);
+    if (o.vBegin) v = v.replace('#include <begin_vertex>', o.vBegin);
+    if (o.kit) v = v.replace('#include <color_vertex>', `
+      vColor=vec3(1.);
+      #ifdef USE_COLOR
+        vColor=color;
+      #endif
+      #ifdef USE_INSTANCING_COLOR
+        vColor=mix(vColor,vColor*instanceColor,aM.z);
+      #endif`);
+    v = v.replace('#include <project_vertex>', `
+      vec4 wp4=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        wp4=instanceMatrix*wp4;
+      #endif
+      wp4=modelMatrix*wp4; vF=wp4.xyz;
+      vMt=${o.kit ? 'aM' : 'vec3(' + (o.metal ?? 0).toFixed(2) + ',0.,0.)'};
+      vN2=objectNormal;
+      #ifdef USE_INSTANCING
+        vN2=mat3(instanceMatrix)*vN2;
+      #endif
+      vN2=normalize(mat3(modelMatrix)*vN2);
+      ${o.cull ? 'vec3 org=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; bool gone=cutAway(org+vec3(0.,.12,-.05));' : ''}
+      ${o.cullR ? `vec3 org=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz; bool gone=org.z-${o.cullR.toFixed(2)}>uCut&&org.x>uX0&&org.x<uX1;` : ''}
+      ${o.surface ? `
+        vec3 lp=position*iS; vec3 an=abs(normal);
+        if(an.y>.5){vQ=lp.xz+iS.xz*.5;vSz=iS.xz;} else if(an.z>.5){vQ=lp.xy+iS.xy*.5;vSz=iS.xy;} else {vQ=lp.zy+iS.zy*.5;vSz=iS.zy;}
+        vA=iA;vB=iB;vPat=iP.x;vCapK=iP.y;` : ''}
+      ${o.vPost || ''}
+      wp4.y+=sheerF(vF);
+      vec4 mvPosition=viewMatrix*wp4;
+      gl_Position=projectionMatrix*mvPosition;
+      ${o.cull || o.cullR ? 'if(gone) gl_Position=vec4(2.,2.,2.,1.);' : ''}
+      ${o.vEnd || ''}`);
+    v = v.replace('#include <worldpos_vertex>', `
+      #if defined(USE_ENVMAP)||defined(DISTANCE)||defined(USE_SHADOWMAP)||defined(USE_TRANSMISSION)||NUM_SPOT_LIGHT_COORDS>0
+        vec4 worldPosition=wp4;
+      #endif`);
+    f = f.replace('#include <common>', `#include <common>
+      ${GLSL_COMMON}
+      varying vec3 vF; varying vec3 vN2; varying vec3 vMt;
+      ${o.surface ? 'varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;' + PATTERNS : ''}
+      ${o.hull ? PATTERNS : ''}
+      ${o.fHead || ''}`);
+    f = f.replace('#include <clipping_planes_fragment>', `
+      ${o.cull || o.noclip ? '' : o.keepX ? `if((cutAway(vF)&&vF.x>${o.keepX[0].toFixed(2)}&&vF.x<${o.keepX[1].toFixed(2)})||vF.y>uTop) discard;` : 'if(cutAway(vF)) discard;'}
+      ${o.inHull ? 'if(vF.y<uHT+.1&&abs(vF.z)>hullHB(vF.x,vF.y)-.16) discard;' : ''}`);
+    f = f.replace('#include <color_fragment>', `#include <color_fragment>
+      ${o.surface ? 'diffuseColor.rgb=pattern(vPat,vQ,vSz,vA,vB);' : ''}
+      ${o.fColor || ''}`);
+    f = f.replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(roughness,.34,vMt.x);');
+    f = f.replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vMt.x*.75;');
+    f = f.replace('#include <emissivemap_fragment>', `
+      totalEmissiveRadiance+=diffuseColor.rgb*vMt.y;
+      ${o.interior ? `{
+        vec2 luv=lampUV(vF);
+        vec3 lamp=texture2D(tLight,luv).rgb; lamp*=lamp;
+        vec3 fr=texture2D(tFire,luv).rgb;
+        float fl=.82+.18*sin(uTime*9.+vF.x*1.7)*sin(uTime*5.3+vF.z*2.1);
+        float inn=indoors(vF)${o.edge ? '*step(abs(vF.z),hullHB(vF.x,vF.y)-.45)' : ''};
+        vec3 nn=normalize(vN2)*(gl_FrontFacing?1.:-1.);
+        float sh=.58+.30*nn.y+.26*nn.z;
+        sh=max(sh,.30);
+        totalEmissiveRadiance+=diffuseColor.rgb*(lamp*uLamp*sh*1.9+fr*fl*(.75+.45*abs(nn.x))*1.7)*inn;
+      }` : ''}
+      ${o.fEmit || ''}`);
+    if (o.interior) f = f.replace('#include <aomap_fragment>', `{
+      vec3 l0=texture2D(tLight,lampUV(vF)).rgb; float ind=step(.12,l0.r)*step(.5,indoors(vF));
+      float op=max(smoothstep(8.,0.,uCut-vF.z),smoothstep(3.2,0.,uTop-vF.y));
+      reflectedLight.indirectDiffuse*=mix(1.,.22+.78*op,ind); reflectedLight.indirectSpecular*=mix(1.,.25+.6*op,ind); }`);
+    f = f.replace('#include <opaque_fragment>', `
+      ${o.cap === false ? '' : `if(!gl_FrontFacing){ ${o.surface
+        ? 'outgoingLight=mix(vA*.5+.02,vec3(.93,.88,.78),vCapK)*uCap;'
+        : o.capColor ? `outgoingLight=vec3(${o.capColor})*uCap;` : 'outgoingLight=diffuseColor.rgb*.5*uCap+totalEmissiveRadiance*.25;'} }`}
+      ${o.fEnd || ''}
+      #include <opaque_fragment>`);
+    s.vertexShader = v; s.fragmentShader = f;
+  };
+  const key = JSON.stringify([o.kit, o.surface, o.cull, o.interior, o.inHull, o.noclip, o.cap, o.capColor, o.hull, o.metal, o.id, !!o.vBegin, o.cullR, o.edge, o.keepX, o.fColor?.length, o.fEmit?.length]);
+  mat.customProgramCacheKey = () => key + M.indoors;
+  patched.push(mat); return mat;
+}
+export const watch = m => { patched.push(m); return m; };   // recompile this material too when the model changes
