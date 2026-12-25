@@ -45,14 +45,20 @@ const STY = {
   china: { skirt: ['#7a2f24', .14], corn: ['#8a2a24', '#cfa24a'], bay: 2.4, pil: 'red', big: { wLattice: 4, wScroll: 3, wShelfW: 1 }, small: { wScroll: 1 }, floor: { fTansu: 2, fVase: 2, fChestM: 1, fJars: 2 }, ceil: 'joist', hang: 'cLantC' },
   space: { skirt: ['#5a646c', .14], corn: ['#8f989e', '#5ad0f0'], bay: 2.7, pil: 'rib', big: { wPanelS: 4, wHolo: 3, wDoorS: 2, wPortS: 3 }, top: { wPortS: 2, wHolo: 1 }, small: { wPoster: 1, wFire: 1 }, floor: { fCanS: 2, fGrow: 3, fConS: 3, fPlantB: 1 }, ceil: 'space', hang: 'cRingS' },
   santa: { skirt: ['#6d4028', .16], corn: ['#7a4e2c', '#c0392b'], bay: 3, big: { wShelfW: 2, wDoorA: 1, wStock: 3, wWreath: 3, wCuckoo: 1, wTools: 1, wPort: 1 }, top: { wWreath: 1 }, small: { wWreath: 2, wCuckoo: 1, walltorch: 1 }, floor: { fGifts: 5, fLogs: 2, fBarrels: 1, fSacks: 2, fBenchW: 1 }, ceil: 'garland', hang: 'cWheel' },
+  wood: { bay: 2.6, big: { wShelfW: 1, wNet: 1 }, small: {}, floor: { fBarrels: 3, fSacks: 2, fChestM: 3, fLogs: 1 }, ceil: null },
   chalet: { skirt: ['#6d4028', .16], corn: ['#7a4e2c', '#96683c'], bay: 2.8, big: { wSkis: 3, wAntlers: 2, wCuckoo: 2, wShelfW: 2, wWinV: 1, wPort: 1, wCoats: 1, wPans: 1 }, top: { wAntlers: 1, wSkis: 1 }, small: { wPort: 2, wSconce: 2, wCuckoo: 1 }, floor: { fLogs: 3, fBenchW: 2, fPlantB: 1, fCabV: 1, fBarrels: 1, fSacks: 1 }, ceil: 'beam', hang: 'cWheel' },
   haunt: { skirt: ['#3a2f3f', .22], corn: ['#3f3346', '#7a6a4a'], bay: 2.9, big: { wCrooked: 4, wMirrorG: 1, wWinV: 2, wDoorV: 1, wShelfW: 1, wPaint: 1 }, top: { wCrooked: 2 }, small: { wSconce: 3, wCrooked: 2 }, floor: { fCandles: 4, fGClock: 2, fCabV: 1, fChestM: 1, fBust: 1, fFern: 1 }, ceil: 'beam', hang: 'cWheel', webs: 1 },
   sea: { skirt: ['#3f6a72', .14], corn: ['#c99a3e', '#3f6a72'], bay: 2.6, pil: 'brass', big: { wRound: 5, wNet: 2, wShelfW: 1, wValves: 1, wNotice: 1 }, top: { wRound: 1 }, small: { wSconce: 2, wPort: 1 }, floor: { fPlantB: 2, fChestM: 1, fBarrels: 1, fCanS: 1, fBenchW: 1 }, ceil: 'brass', hang: 'cPendM' },
   cave: { rock: 1, bay: 3, big: { wTools: 1 }, small: { wCage: 1 }, floor: { fPallet: 1, fBarrels: 1, fLogs: 1 }, ceil: 'cave' },
   ancient: { bay: 2.8, big: { wFresco: 4, wNiche: 2, wShelfW: 1 }, small: { wLampO: 5 }, floor: { fJars: 5, fBenchW: 1, fSacks: 1 }, ceil: 'joist' },
+  deco: { skirt: ['#4a3a2c', .2], corn: ['#d8cfb8', '#b8923c'], bay: 3, big: { wDoorM: 2, wNotice: 2, wPaint: 1, wWinM: 3, wRadM: 2, wCoats: 1, wMirrorG: 1, wShelfM: 1 }, top: { wWinM: 1 }, small: { wClockM: 1, wFire: 1, wPort: 2, wSconce: 2 }, floor: { fPlantB: 2, fCabM: 1, fFern: 1, fShelfBox: 1, fBins: 1 }, ceil: 'plain', hang: 'cPendM' },
+  cabin: { skirt: ['#5a4a3c', .12], corn: ['#f1efe8', '#c9a86a'], bay: 2.8, big: { wPaint: 2, wMirrorG: 2, wScreen: 2, wPoster: 2, wDoorM: 2, wShelfM: 1 }, top: { wPaint: 1 }, small: { wSconce: 3, wPort: 2, wFire: 1 }, floor: { fPlantB: 3, fSofaM: 2, fFern: 1, fCabM: 1, fTableMag: 1 }, ceil: 'grid', hang: 'cPendM' },
+  steel: { bay: 2.6, big: { wPipesV: 3, wValves: 2, wSwitch: 3, wToolB: 1, wHose: 2, wNotice: 1, wLadder: 1 }, small: { wCage: 3, wFire: 2, wHazard: 1, wPoster: 1 }, floor: { fLockers: 2, fDrums: 1, fShelfBox: 2 }, ceil: null },
+  liner: { skirt: ['#e6dcc4', .2], corn: ['#f1ead8', '#cfa24a'], bay: 3.1, big: { wPaint: 3, wMirrorG: 2, wDoorV: 2, wCoats: 1 }, small: { wSconce: 4, wPort: 3 }, floor: { fFern: 3, fVase: 2, fGClock: 1 }, ceil: null },
+  flat: { bay: 2, big: { wShelfM: 3, wCoats: 3, wPoster: 3, wScroll: 2, wScreen: 1, wShelfW: 2, wPans: 1, wNotice: 1 }, small: { wClockM: 1, wPort: 2, wAC: 2, wTrunk: 2 }, floor: { fCabM: 2, fTansu: 2, fShelfBox: 3, fPlantB: 1, fSacks: 1, fBins: 1 }, ceil: null },
   dark: { skirt: ['#2a2e38', .12], bay: 3, big: { wScreen: 2, wPoster: 2 }, small: { wFire: 1 }, floor: { fPlantB: 1, fBins: 1 }, ceil: 'dark' }
 };
-const MODEL = { opera: 'gilt', river: 'gilt', terminal: 'gilt', hospital: 'modern', museum: 'modern', airport: 'modern', stadium: 'modern', aquarium: 'modern', tube: 'modern', collider: 'modern', nuclear: 'works', 'hoover-dam': 'works', mine: 'works', 'saturn-v': null, castle: 'stone', mont: 'stone', colosseum: 'ancient', himeji: 'japan', kowloon: null, starship: 'space', station: 'space', moonbase: 'space', volcano: 'space', santa: 'santa', ski: 'chalet', haunted: 'haunt', deep: 'sea', akron: 'works', cruise: 'cabin', 'empire-state': 'deco', ice: 'modern' };
+const MODEL = { opera: 'gilt', river: 'gilt', terminal: 'gilt', hospital: 'modern', museum: 'modern', airport: 'modern', stadium: 'modern', aquarium: 'modern', tube: 'modern', collider: 'modern', nuclear: 'works', 'hoover-dam': 'works', mine: 'works', 'saturn-v': 'steel', 'oil-platform': 'works', pyramid: 'ancient', cathedral: 'stone', jumbo: 'modern', castle: 'stone', mont: 'stone', colosseum: 'ancient', himeji: 'japan', kowloon: 'flat', starship: 'space', station: 'space', moonbase: 'space', volcano: 'space', junk: 'china', victory: 'wood', ohio: 'steel', iowa: 'steel', titanic: 'liner', santa: 'santa', ski: 'chalet', haunted: 'haunt', deep: 'sea', akron: 'works', cruise: 'cabin', 'empire-state': 'deco', ice: 'modern' };
 // rooms that have a job of their own: [pattern, style (or null to keep), pieces that go first, free-standing groups]
 const JOB = [
   [/kitchen|galley|bakery|brewhouse|smoke|fondue|restaurant|café|cafe|canteen|mess|buffet|spoon|food|dining|pantry|noodle|pie|cheese|fish kitchen|inn of/i, null, { wPans: 5, wShelfW: 2, wHerbs: 2 }, 'eat'],
@@ -64,7 +70,7 @@ const JOB = [
   [/bed|cabin|dormitory|bunk|room 13|flat|room with|family room|honeymoon|snorer|pillow|barracks|sleep|chamber|apartment|hotel room|room 204|upstairs/i, null, { wPort: 2 }, 'home'],
   [/hall|lobby|foyer|atrium|lounge|concourse|waiting|reception|ballroom|saloon|parlour|terminal|visitor|theatre|cinema|gallery|show|salon|club|bar|museum/i, null, {}, 'lounge']
 ];
-const PLANT = { works: STY.works, modern: STY.works, stone: STY.stone, gilt: { ...STY.works, bay: 3 }, space: { ...STY.space, big: { wPanelS: 4, wHolo: 2, wPipesV: 3, wValves: 2, wSwitch: 1 }, floor: { fCanS: 4, fConS: 2, fDrums: 1 } }, santa: STY.santa, chalet: STY.works, haunt: STY.haunt, sea: { ...STY.sea, big: { wRound: 2, wValves: 4, wPipesV: 3, wToolB: 2 }, floor: { fCanS: 3, fBenchI: 2, fTrolleyT: 1 } }, japan: STY.japan, china: STY.china, cave: STY.cave, ancient: STY.ancient, dark: STY.dark };
+const PLANT = { steel: STY.steel, liner: STY.steel, wood: STY.wood, flat: STY.flat, cabin: STY.works, deco: STY.works, works: STY.works, modern: STY.works, stone: STY.stone, gilt: { ...STY.works, bay: 3 }, space: { ...STY.space, big: { wPanelS: 4, wHolo: 2, wPipesV: 3, wValves: 2, wSwitch: 1 }, floor: { fCanS: 4, fConS: 2, fDrums: 1 } }, santa: STY.santa, chalet: STY.works, haunt: STY.haunt, sea: { ...STY.sea, big: { wRound: 2, wValves: 4, wPipesV: 3, wToolB: 2 }, floor: { fCanS: 3, fBenchI: 2, fTrolleyT: 1 } }, japan: STY.japan, china: STY.china, cave: STY.cave, ancient: STY.ancient, dark: STY.dark };
 const without = (o, ...k) => { const q = { ...o }; for (const n of k) delete q[n]; return q; };
 
 // how many of a thing a room can take, per metre of its length
@@ -79,7 +85,7 @@ const GROUPS = {
   cave: { eat: ['trestleT'], store: ['pallets', 'rocks'], plant: ['rocks'], lounge: ['rocks', 'crys'], desk: [], home: ['rocks'], wash: ['crys'], clinic: [] },
   dark: { lounge: ['barrier'], eat: [], desk: [], store: [], plant: [], clinic: [], home: [], wash: [] }
 };
-for (const [k, v] of [['works', 'modern'], ['santa', 'stone'], ['chalet', 'stone'], ['haunt', 'gilt'], ['sea', 'space'], ['ancient', 'stone'], ['japan', 'none'], ['china', 'stone'], ['deco', 'modern'], ['cabin', 'modern']]) GROUPS[k] = GROUPS[v] || {};
+for (const [k, v] of [['works', 'modern'], ['santa', 'stone'], ['chalet', 'stone'], ['haunt', 'gilt'], ['sea', 'space'], ['ancient', 'stone'], ['japan', 'none'], ['china', 'stone'], ['deco', 'modern'], ['cabin', 'modern'], ['steel', 'none'], ['liner', 'none'], ['wood', 'none'], ['flat', 'none']]) GROUPS[k] = GROUPS[v] || {};
 const G = {
   table4: [2, 1.9, 1.2, .8, (P, who) => { P('fTableR', 0, 0, 0); for (let i = 0; i < 4; i++) { const a = i * H + PI / 4, x = Math.sin(a) * .85, z = Math.cos(a) * .85; P('chair', x, z, a + PI, pk(['#c96f4a', '#5a8ab0', '#6a9a6a'])); if (i % 2 || rd() < .5) who(x, z, { act: 'eat', yaw: a + PI }); } }],
   desk: [1.9, 1.8, 1.3, .8, (P, who) => { P('odesk', 0, .3, 0, '#c9ced0'); P('swivel2', 0, -.45, 0, '#3a4a5a'); who(0, -.45, { act: 'type', yaw: 0 }); }],
@@ -111,8 +117,8 @@ export function dressAll(scene, id, conf = {}) {
   const grid = new Grid(); eachBox(scene, (...q) => grid.add(...q));
   const path = p => { const L = Math.hypot(p.to[0] - p.x, p.to[2] - p.z), n = Math.max(1, Math.ceil(L)); for (let i = 0; i <= n; i++) { const k = i / n, x = lerp(p.x, p.to[0], k), y = lerp(p.y, p.to[1], k), z = lerp(p.z, p.to[2], k); grid.add(x - .32, y, z - .32, x + .32, y + 1.85 * p.scale, z + .32); if (L < .1) break; } };
   for (const p of people) path(p);
-  const list = rooms.filter(r => r.o && r.o.wall && r.h > 1.9 && r.L > 1.6 && r.D > 1.5);
-  for (const r of list) dressRoom(r, grid, conf, id, base);
+  const list = rooms.filter(r => r.o && r.h > 1.9 && r.L > 1.6 && r.D > 1.5);
+  for (const r of list) r.o.wall ? dressRoom(r, grid, conf, id, base) : hullRoom(r, grid, conf, id, base);
   if (report.people) settle();
 }
 
@@ -122,12 +128,13 @@ function dressRoom(r, grid, conf, id, base) {
   if (own?.[1] === null) return; if (typeof own?.[1] === 'string' && STY[own[1]]) sty = STY[own[1]];
   const key = Object.keys(STY).find(k => STY[k] === sty) || 'modern';
   if (!own || own[3]) { if (job[1] === 'plant') sty = PLANT[key] || sty; if (job[1] === 'store') sty = { ...(PLANT[key] || sty), floor: key === 'stone' || key === 'haunt' || key === 'chalet' || key === 'santa' ? { fBarrels: 3, fSacks: 3, fChestM: 2, fLogs: 1, fJars: 2 } : key === 'space' || key === 'sea' ? { fCanS: 3, fShelfBox: 3, fDrums: 1 } : { fShelfBox: 5, fPallet: 3, fDrums: 1 } }; if (job[1] === 'clinic' && key !== 'haunt') sty = { ...sty, big: { ...without(sty.big, 'wCoats', 'wRadM'), wBasin: 3, wScreen: 2, wNotice: 1 }, floor: { fCabM: 4, fBins: 1, fPlantB: 1 } }; }
+  if (id === 'titanic' && (r.y < 6 || /crew|stoker|trimmer|fireman|firemen|greaser|store|mail|baggage|boiler|engine|pantry|galley|kitchen|scullery|steward|seam|third|bakery|butcher|hospital|working|coal|shaft|refriger/i.test(r.name))) sty = STY.steel;
   if (own?.[2]) sty = { ...sty, ...own[2] };
   const first = { ...job[2] }; if (key === 'space') { delete first.wHerbs; delete first.wShelfW; if (first.bookcase) first.bookcase = 2; } if (key === 'cave') return cave(r, grid, zf, zo, own);
   if (key === 'modern' || key === 'works') { delete first.wHerbs; if (first.wShelfW) { delete first.wShelfW; first.wShelfM = 2; first.fCabM = 4; } } if (key === 'gilt' && job[3] === 'plant') delete first.wSconce;
   if (key === 'stone' || key === 'ancient' || key === 'japan') { delete first.wBasin; delete first.wCoats; delete first.fLockers; delete first.wPort; if (first.bookcase && key !== 'stone') delete first.bookcase; }
   report.rooms++; grid.room(r); const cnt = {}, room = n => (cnt[n] || 0) < Math.max(1, Math.round((CAP[n] ?? .22) * r.L * (r.D > 8 ? 1.2 : 1))), take = n => { cnt[n] = (cnt[n] || 0) + 1; };
-  const y = r.y + .035, top = r.y + r.h - (o.ceil === null ? .02 : .05), under = r.y < -1, dens = own?.[2]?.dens ?? conf.dens ?? 1;
+  const y = r.y + .035, top = r.y + r.h - (o.ceil === null ? .02 : .05), under = r.y < -1, dens = own?.[2]?.dens ?? conf.dens ?? (id === 'titanic' ? .45 : id === 'iowa' ? .6 : 1);
   const N = (n, x, yy, z, ry = 0, tint = null, s = 1) => { if (!r.ok(x, z, .1)) return false; put(n, x, yy, z, ry, tint, s, zo); report.put++; report.by[n] = (report.by[n] || 0) + 1; return true; };
   const sides = o.sides ?? 'NSEW', walls = [];
   if (sides.includes('N')) walls.push({ x: r.x0 + T, z: r.z0 + T, ux: 1, uz: 0, ry: 0, L: r.L - T * 2 });
@@ -155,6 +162,16 @@ function dressRoom(r, grid, conf, id, base) {
   floor(r, key, job[3], grid, zf, N, dens, id, own, room, take);
 }
 
+// a room against the curved side of a ship: no wall to hang things on, so it all stands or hangs free
+function hullRoom(r, grid, conf, id, base) {
+  const own = conf.rooms?.find(q => q[0].test(r.name)); if (own?.[1] === null || !r.name) return; const sty = STY[typeof own?.[1] === 'string' ? own[1] : base] || STY.wood, key = Object.keys(STY).find(k => STY[k] === sty), job = JOB.find(j => j[0].test(r.name)) || ['', null, {}, 'lounge'], zf = Math.min(r.z1, M.cut.def), y = r.y + .035, top = r.y + r.h - .05, zo = { zone: r.zone || 'M' };
+  report.rooms++; grid.room(r); const cnt = {}, room = n => (cnt[n] || 0) < Math.max(1, Math.round((CAP[n] ?? .22) * r.L)), take = n => { cnt[n] = (cnt[n] || 0) + 1; };
+  const N = (n, x, yy, z, ry = 0, tint = null, s = 1) => { if (!r.ok(x, z, .35)) return false; put(n, x, yy, z, ry, tint, s, zo); report.put++; report.by[n] = (report.by[n] || 0) + 1; return true; };
+  const fl = []; for (const [k, v] of Object.entries({ ...sty.floor, ...own?.[2]?.floor })) for (let i = 0; i < v; i++) fl.push(k);
+  for (let x = r.x0 + .9; x < r.x1 - .7; x += ra(1.3, 2.2)) for (let t = 0; t < 4; t++) { const n = pk(fl); if (!n || !room(n)) continue; const it = I[n], b = boxOf(n), w = (b[3] - b[0]) / 2; let z = r.z0 + .1; while (z < zf - 1 && !(r.ok(x - w, z, .35) && r.ok(x + w, z, .35))) z += .25; if (z > zf - 1.2 || x - w < r.x0 + .1 || x + w > r.x1 - .1 || b[4] > r.h - .1) continue; if (grid.hit(x - w, y + .03, z + .02, x + w, y + b[4], z + b[5])) continue; if (N(n, x, y, z, 0, it[1] ? pk(it[1]) : null)) { grid.add(x - w, y, z, x + w, y + b[4], z + b[5]); take(n); } break; }
+  if (sty.ceil) ceiling(r, { ...sty, ceil: 'hung' }, grid, top, zf, N, own); floor(r, key, job[3], grid, zf, N, 1, id, own, room, take);
+}
+
 function ceiling(r, sty, grid, top, zf, N) {
   const z0 = r.z0 + (r.o.wt || .06), D = zf - z0, h = r.h; if (h < 2.35 || D < 1.6) return; const free = (x0, x1, za, zb, d) => !grid.hit(x0 + .02, top - d, za + .02, x1 - .02, top - .04, zb - .02), full = r.z1 - z0;
   const across = (n, gap, tint, d, w) => { const k = Math.max(1, Math.round(r.L / gap)); for (let i = 0; i <= k; i++) { const x = clamp(lerp(r.x0, r.x1, i / k), r.x0 + .2, r.x1 - .2); if (free(x - w / 2, x + w / 2, z0, zf - .1, d)) { N(n, x, top, z0 + full / 2, 0, tint, [1, 1, full]); grid.add(x - w / 2, top - d, z0, x + w / 2, top, zf); } } };
@@ -168,6 +185,8 @@ function ceiling(r, sty, grid, top, zf, N) {
   else if (c === 'joist') { const n = Math.max(1, Math.round(r.L / 3)); for (let i = 0; i < n; i++) { const a = r.x0 + r.L * i / n, b = a + r.L / n; if (free(a, b, z0, zf, .16)) N('cJoist', (a + b) / 2, top, z0 + full / 2, 0, null, [r.L / n / 3, 1, full]); } hang(sty.hang || 'cLantJ', 2.8, 3, 1.0, .5); }
   else if (c === 'coffer') { const nx = Math.max(1, Math.round(r.L / 2.9)), nz = Math.max(1, Math.round(D / 2.9)); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) { const x = lerp(r.x0, r.x1, (i + .5) / nx), z = lerp(z0, zf, (j + .5) / nz), sx = r.L / nx / 3, sz = D / nz / 3; if (free(x - 1.45 * sx, x + 1.45 * sx, z - 1.45 * sz, z + 1.45 * sz, .14)) { N('cCoffer', x, top, z, 0, null, [sx, 1, sz]); } } if (h > 2.9) hang('cChandG', 4.4, 3.8, 1.2, 1); }
   else if (c === 'space') { along('cDuctS', z0 + D * .16, .32, .6); along('cDuctS', z0 + D * .84, .32, .6, 0, .5); along('cHandS', z0 + D * .5, .58, .2, 0, h < 4 ? .5 : 0); hang('cRingS', 2.8, 2.8, .32, .95); }
+  else if (c === 'hung') hang(sty.hang, 2.8, 3, 1.0, .5);
+  else if (c === 'plain') { if (h > 3.2) along('cDuctSq', z0 + D * .3, .5, .7, 0, .6); if (w0) hang('cPendM', 3.4, 3.4, .85, .6, '#e9e2cc'); }
   else if (c === 'brass') { along('cPipe3', z0 + D * .15, .45, .6); hang('cPendM', 2.6, 2.6, .85, .6, '#c99a3e'); }
   else if (c === 'dark') { along('cTray', z0 + D * .2, .36, .4); along('cDuct', z0 + D * .5, .72, .55); }
 }
