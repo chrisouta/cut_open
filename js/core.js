@@ -42,7 +42,7 @@ export function setModel(form) {
   const [x0, x1, y0, y1, S] = M.lamp; U.uLB.value.set(x0, 1 / (x1 - x0), y0, 1 / (y1 - y0));
   for (const c of [lc, fc]) { c.width = Math.min(4096, Math.round((x1 - x0) * S)); c.height = Math.min(4096, Math.round((y1 - y0) * S)); }
   lx.fillStyle = fx.fillStyle = '#000'; for (const g of [lx, fx]) { g.globalCompositeOperation = 'source-over'; g.fillRect(0, 0, lc.width, lc.height); }
-  U.tHull.value?.dispose(); U.tHull.value = hullTexture(); const H = M.hull; U.uHB.value.set(H[0], 1 / (H[1] - H[0]), H[2], 1 / (H[3] - H[2])); U.uHT.value = H[4]; U.uSec.value = M.sec || 0;
+  U.tHull.value?.dispose(); U.tHull.value = hullTexture(); const H = M.hull; U.uHB.value.set(H[0], 1 / (H[1] - H[0]), H[2], 1 / (H[3] - H[2])); U.uHT.value = H[4]; U.uSec.value = M.sec || 0; U.uGs.value = [...String(M.id)].reduce((a, c) => (a * 7 + c.charCodeAt(0)) % 61, 3);
   GLSL_COMMON = common(M.indoors); for (const m of patched) m.needsUpdate = true;
 }
 
@@ -62,7 +62,7 @@ export const U = {
   uCut: { value: 3.4 }, uX0: { value: -124 }, uX1: { value: 122 }, uTop: { value: 99 },
   uTime: { value: 0 }, uLamp: { value: 1 }, uCap: { value: 1 },
   tLight: { value: null }, tFire: { value: null }, tHull: { value: null },
-  uIs: v4(), uIsY: { value: 1e4 }, uSh: v4(), uSec: { value: 0 }, uShY: { value: new THREE.Vector2(0, 1) }, uLB: v4(), uHB: v4(), uHT: { value: 1 }
+  uIs: v4(), uIsY: { value: 1e4 }, uSh: v4(), uSec: { value: 0 }, uGs: { value: 0 }, uShY: { value: new THREE.Vector2(0, 1) }, uLB: v4(), uHB: v4(), uHT: { value: 1 }
 };
 
 // ---- interior light, painted into an (x, y) map of the model ----
@@ -108,7 +108,7 @@ export function finishLight() {
 
 // ---- shader patch ----
 const common = indoors => /* glsl */`
-uniform float uCut,uX0,uX1,uTop,uTime,uLamp,uCap,uHT,uIsY,uSec;
+uniform float uCut,uX0,uX1,uTop,uTime,uLamp,uCap,uHT,uIsY,uSec,uGs;
 uniform vec4 uSh,uLB,uHB,uIs; uniform vec2 uShY;
 uniform sampler2D tLight,tFire,tHull;
 float sheerF(vec3 p){return (p.x>0.?uSh.x:uSh.y)*pow(abs(p.x)*uSh.z+1e-5,uSh.w)*clamp((p.y-uShY.x)*uShY.y,0.,1.);}
@@ -119,6 +119,68 @@ float indoors(vec3 p){${indoors}}
 bool cutAway(vec3 p){return (p.z>uCut&&p.x>uX0&&p.x<uX1)||p.y>uTop||(p.y>uIsY&&p.x>uIs.x&&p.x<uIs.y&&p.z>uIs.z&&p.z<uIs.w);}
 `;
 export let GLSL_COMMON = '';
+
+// only compiled into the materials that ask for it: earth and rock faces
+const GROUND = /* glsl */`
+// big finds in the ground, a few metres across: 0 earth, 1 rock, 2 the Moon
+float lb(float v,float w){float f=fwidth(v);return (1.-smoothstep(w,w+f*1.2,abs(fract(v-.5)-.5)))*clamp(1.-f*2.2,0.,1.);}
+float sb(float d,float w){return clamp(.5-d/w,0.,1.);}
+float sg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,r=b-a;return length(q-r*clamp(dot(q,r)/dot(r,r),0.,1.));}
+vec3 big(vec3 c,vec2 P,float kind){
+  float w=max(fwidth(P.x),fwidth(P.y));if(w>.62)return c;float K=clamp(1.7-w*2.7,0.,1.);
+  vec2 S=vec2(25.,14.),g=floor(P/S);if(dh(g+47.+uGs)>(kind>1.5?.42:.80))return c;
+  vec2 e=(fract(P/S)-.5)*S-(vec2(dh(g+43.+uGs),dh(g+44.+uGs))-.5)*vec2(11.,5.);float an=(dh(g+46.+uGs)-.5)*.5;if(dh(g+45.+uGs)>.5)e.x=-e.x;
+  bool up=(g.y+.5)*S.y>-15.&&kind<.5;float h=dh(g+41.+uGs),h2=dh(g+42.+uGs);int T=up?(h<.28?0:h<.46?1:h<.62?2:h<.84?3:4):kind>1.5?5:(h<.36?3:h<.56?4:5);
+  if(T>=3)e=mat2(cos(an),sin(an),-sin(an),cos(an))*e;if(abs(e.x)>6.6||abs(e.y)>4.)return c;vec3 o=c;
+  if(T==0){ // a burrow, somebody asleep in it
+    float A=(length(e/vec2(1.25,.62))-1.)*.62,B=(length((e-vec2(2.5,.7))/vec2(.7,.4))-1.)*.4,C=(length((e-vec2(-2.3,-.35))/vec2(.66,.38))-1.)*.38;
+    float d=min(min(A,min(B,C)),min(min(sg(e,vec2(.9,.1),vec2(2.2,.6)),sg(e,vec2(-1.,-.1),vec2(-1.9,-.3))),min(sg(e,vec2(2.8,.8),vec2(3.6,2.2)),sg(e,vec2(3.6,2.2),vec2(3.2,3.9))))-.17);
+    c*=1.-.35*sb(d-.10,w+.12);vec3 in3=mix(vec3(.17,.11,.07),vec3(.30,.20,.13),clamp(-e.y*1.2+.3,0.,1.));
+    in3=mix(in3,vec3(.80,.64,.32)*(.75+.4*dn(vec2(e.x*30.,e.y*9.))),sb(e.y+.34-.04*sin(e.x*9.),w)*step(A,0.));
+    vec3 f=h2<.4?vec3(.86,.44,.16):h2<.7?vec3(.50,.50,.52):vec3(.60,.45,.32);float bd=(length((e-vec2(-.05,-.24))/vec2(.50,.27))-1.)*.27;in3=mix(in3,f*(.82+.3*clamp(e.y*2.+.8,0.,1.)),sb(bd,w));
+    in3=mix(in3,f*.8,sb(sg(e,vec2(-.42,-.34),vec2(.18,-.42))-.10,w));in3=mix(in3,vec3(.95),sb(sg(e,vec2(.12,-.42),vec2(.24,-.40))-.09,w)*step(h2,.4));
+    vec2 q=e-vec2(.38,-.27);in3=mix(in3,f,max(sb(length(q)-.17,w),max(sb(length(q-vec2(-.09,.17))-(h2<.7?.06:.05),w),sb(length(q-vec2(.07,.18))-(h2<.7?.06:.05),w))));if(h2>.4&&h2<.7)in3=mix(in3,vec3(.96),sb(length(q)-.16,w)*step(.045,abs(abs(q.x)-.02)*step(-.1,q.y)));
+    in3=mix(in3,vec3(.08),max(sb(sg(q,vec2(-.09,.01),vec2(-.03,.0))-.012,w),sb(sg(q,vec2(.05,.0),vec2(.11,.01))-.012,w))+sb(length(q-vec2(.02,-.08))-.03,w));
+    vec2 n=fract((e-vec2(-2.3,-.5))*6.)-.5;in3=mix(in3,vec3(.72,.46,.20),step(C,0.)*step(e.y,-.36)*sb((length(n)-.42)/6.,w));n=fract((e-vec2(2.5,.4))*5.)-.5;in3=mix(in3,vec3(.90,.50,.18),step(B,0.)*step(e.y,.52)*sb((length(n*vec2(.5,1.5))-.36)/5.,w));
+    c=mix(c,in3,sb(d,w));}
+  else if(T==1){ // a buried vault of old brick with something shiny on the floor
+    float r=length(e-vec2(0.,.2)),O=e.y>.2?r-2.2:max(abs(e.x)-2.2,-1.5-e.y),I=e.y>.2?r-1.8:max(abs(e.x)-1.8,-1.15-e.y);vec2 u=e.y>.2?vec2(atan(e.y-.2,e.x)*7.,r*5.):vec2(e.x*3.2,e.y*5.);u.x+=.5*mod(floor(u.y),2.);
+    vec3 bk=mix(vec3(.60,.34,.24),vec3(.72,.46,.32),dh(floor(u)+3.));bk=mix(bk,vec3(.80,.74,.62),max(lb(u.x,.05),lb(u.y,.09))*.8);vec3 in3=mix(vec3(.10,.08,.08),vec3(.24,.19,.16),clamp(.4-e.y*.4,0.,1.));
+    float hp=-1.15+.55*exp(-pow((e.x+.7)*1.5,2.))+.12*dn(e*3.);in3=mix(in3,mix(vec3(.46,.38,.30),vec3(.60,.52,.42),dh(floor(e*5.))),sb(e.y-hp,w));in3=mix(in3,vec3(.86,.82,.74)*(.8+.2*step(.3,fract(e.x*7.))),sb(max(abs(e.x-.35)-.17,abs(e.y+.45)-.7),w));in3=mix(in3,vec3(.90,.86,.78),sb(max(abs(e.x-.35)-.26,abs(e.y-.28)-.07),w));
+    vec2 q=e-vec2(1.1,-.9);in3=mix(in3,vec3(.42,.25,.12)*(1.-.4*lb(q.y*7.,.12)),sb(max(abs(q.x)-.42,abs(q.y)-.25),w));in3=mix(in3,vec3(1.,.80,.28)*(.75+.5*dh(floor(q*24.))),sb(length((q-vec2(0.,.25))*vec2(1.,2.2))-.36,w)*step(.22,q.y));
+    c*=1.-.3*sb(O-.12,w+.15);c=mix(c,mix(bk,in3,sb(I,w)),sb(O,w)*(1.-.0));if(dh(g+3.+uGs)>.5&&e.x>1.&&e.y>.4)c=mix(c,o,sb(-(length(e-vec2(1.9,1.7))-.9-.2*dn(e*4.)),w)*0.+sb(length(e-vec2(1.9,1.7))-.8-.3*dn(e*4.),w));}
+  else if(T==2){ // a ship laid in the earth long ago
+    vec2 q=e-vec2(0.,.4);float H=(length(q/vec2(4.4,1.55))-1.)*1.55,in2=(length(q/vec2(4.1,1.3))-1.)*1.3;float d=max(H,q.y);vec3 pl=vec3(.40,.26,.15)*(.85+.3*dn(vec2(q.x*3.,q.y*22.)));pl*=1.-.4*lb((length(q/vec2(4.4,1.55)))*9.,.10);
+    c*=1.-.25*sb(d-.12,w+.15);c=mix(c,mix(pl,o*.72,sb(max(in2,q.y),w)),sb(d,w));c=mix(c,vec3(.36,.23,.13),sb(max(abs(fract(q.x*1.3)-.5)/1.3-.05,max(in2,q.y)),w)*.75);
+    float pr=min(sg(q,vec2(4.25,-.1),vec2(4.9,.9)),min(sg(q,vec2(4.9,.9),vec2(4.7,1.5)),sg(q,vec2(4.7,1.5),vec2(4.3,1.4))));c=mix(c,vec3(.40,.26,.15),sb(min(pr,min(sg(q,vec2(-4.25,-.1),vec2(-4.8,.9)),sg(q,vec2(.2,-1.1),vec2(.2,1.3))))-.11,w));
+    float sx=clamp(floor(q.x/.72+.5),-4.,4.);vec2 s=q-vec2(sx*.72,-.08);float sr=length(s);vec3 sc=mod(sx,2.)<.5?vec3(.70,.22,.16):vec3(.86,.68,.28);sc=mix(sc,vec3(.88,.84,.74),step(.0,s.x*s.y)*.8);sc=mix(sc,vec3(.62,.64,.64),step(sr,.09));c=mix(c,sc,sb(sr-.31,w));
+    vec2 m=q-vec2(-1.2,-.85);c=mix(c,vec3(.98,.80,.30),sb(max(length(m)-.2,-m.y),w)+sb(sg(q,vec2(.8,-1.),vec2(1.9,-.92))-.03,w)+sb(length((m-vec2(3.3,.1))*vec2(1.,1.6))-.14,w));}
+  else if(T==3){ // a sea reptile
+    float sy=.38*sin(e.x*.5+h2*3.),y=e.y-sy,ax=abs(e.x);float th=.05+.10*exp(-e.x*e.x*.22),v=.75+.25*smoothstep(.1,.2,abs(fract(e.x*4.5)-.5));float d=max(abs(y)-th*v,ax-5.2);
+    float L=1.25*sqrt(max(0.,1.-pow((e.x+.05)/1.9,2.))),xx=e.x+.22*y*y;d=min(d,max(max(abs(fract(xx*3.1)-.5)/3.1-.045,y-.02),-y-L));
+    for(int i=0;i<4;i++){vec2 a=vec2(i<2?1.55:-1.75,-.15),dr=i==0?vec2(.55,-1.):i==1?vec2(1.,-.55):i==2?vec2(-.5,-1.):vec2(-1.,-.45);vec2 q=vec2(e.x,y)-a;dr=normalize(dr);float u=dot(q,dr),t=dot(q,vec2(-dr.y,dr.x));d=min(d,max(max(abs(u-.35)-.33,abs(t)-.09),0.));float fw2=.30*sqrt(max(0.,1.-pow((u-1.35)/.72,2.)));d=min(d,max(max(abs(t)-fw2,abs(u-1.35)-.70),max(.028-abs(fract(t*7.)-.5)/7.,.028-abs(fract(u*4.+t)-.5)/4.)));}
+    vec2 s=vec2(e.x-5.55,y);float sk=max((length(s*vec2(.62,1.55))-.42)*.7,-(length(s-vec2(-.1,.08))-.08));sk=max(sk,.02-abs(s.y+.07+.03*s.x)+.05*step(s.x,-.1));d=min(d,sk);
+    c*=1.-.22*K*sb(d-.12,w+.22);c=mix(c,vec3(.93,.88,.76)*(.88+.16*dn(P*9.)),sb(d,w));}
+  else if(T==4){ // an ammonite as big as a cartwheel
+    float r=length(e),A=atan(e.y,e.x),R=1.15+.6*h2;float sp=fract(A/6.2832+log(max(r,.03))*1.25);vec3 a=mix(vec3(.62,.44,.28),vec3(.84,.70,.50),smoothstep(.0,.5,sp)*smoothstep(1.,.6,sp));a*=1.-.40*smoothstep(.12,.0,min(sp,1.-sp));a*=1.-.22*smoothstep(.25,.5,abs(fract(A*4.6+log(max(r,.03))*4.)-.5));a=mix(a,vec3(.75,.55,.80),.25*h2);c*=1.-.3*sb(r-R-.08,w+.14);c=mix(c,a,sb(r-R,w));}
+  else { // a hollow with water in it and crystals growing from the walls
+    float R=(length(e/vec2(3.9+h2,1.5))-1.)*1.5+1.1*(dn(e*vec2(.7,.9)+g*3.+uGs)-.5)+.25*(dn(e*2.7+g)-.5);c*=1.-.3*sb(R-.15,w+.2);vec3 cc=kind>1.5?vec3(.62,.86,1.):h2>.6?vec3(.60,.36,.86):h2>.3?vec3(.30,.76,.84):vec3(.95,.72,.34);
+    vec3 in3=mix(vec3(.10,.09,.11),vec3(.22,.20,.22),clamp(.5-e.y*.35,0.,1.))+cc*.10;float tp=1.5*sqrt(max(0.,1.-pow(e.x/(3.9+h2),2.))),fx=abs(fract(e.x*1.9+.3*dn(e.xx*.7))-.5)*2.,sl=pow(dh(vec2(floor(e.x*1.9+.3*dn(e.xx*.7)),7.+uGs)),2.6)*1.5;in3=mix(in3,vec3(.52,.47,.41)*(.8+.3*fx)*(kind>1.5?1.3:1.),sb((tp-e.y)-sl*(1.-fx*(1.6+sl)),w));
+    float cx=abs(fract(e.x*2.7)-.5)*2.,cl=.12+1.1*pow(dh(vec2(floor(e.x*2.7),3.+uGs)),2.);float cd=(e.y+tp)-cl*(1.-cx);in3=mix(in3,cc*(.65+.7*step(.0,fract(e.x*2.7)-.5)),sb(cd,w)*smoothstep(.8,1.6,abs(e.x)));
+    if(kind<1.5){float wl=-.55+.03*sin(e.x*3.+uTime);vec3 wt=mix(vec3(.16,.52,.60),vec3(.05,.22,.32),clamp((wl-e.y)*1.1,0.,1.));in3=mix(in3,wt,sb(e.y-wl,w)*.88);in3+=.35*sb(abs(e.y-wl)-.015,w);vec2 q=e-vec2(1.4*sin(uTime*.12+h*9.),-.95);float fd=cos(uTime*.12+h*9.)>0.?1.:-1.;q.x*=fd;in3=mix(in3,vec3(.95,.86,.84),max(sb(length(q*vec2(.55,1.4))-.11,w),sb(max(abs(q.x+.26)-.07,abs(q.y)-(.02-(q.x+.2)*.6)),w)));}
+    c=mix(c,in3,sb(R,w));}
+  return mix(o,c,K);}
+// solid rock: blocks with fine cracks between them, grain, a vein of quartz, and once in a while a geode
+vec3 rk(vec3 c,vec2 p){
+  float fw=max(fwidth(p.x),fwidth(p.y)),k1=clamp(1.-fw*1.5,0.,1.),k2=clamp(1.-fw*8.,0.,1.);if(k1<=0.)return big(c,p,1.);
+  vec2 w=p+.9*vec2(dn(p*.6),dn(p*.6+9.))-.45;
+  for(int s=0;s<2;s++){vec2 q=w*(s==0?vec2(.42,.6):vec2(1.35,1.8)),i=floor(q),f=q-i;float a=9.,b=9.;vec2 id=vec2(0.);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(float(x),float(y)),o=g+vec2(dh(i+g),dh(i+g+17.))*.86-f;float d=dot(o,o);if(d<a){b=a;a=d;id=i+g;}else if(d<b)b=d;}
+    float e=sqrt(b)-sqrt(a),k=s==0?k1:clamp(1.-fw*4.,0.,1.);c*=1.+(dh(id+3.)-.5)*(s==0?.20:.13)*k;c*=1.-(s==0?.34:.20)*k*smoothstep(s==0?.05:.07,.0,e);c*=1.+.10*k*smoothstep(.16,.07,e)*step(.07,e);}
+  float v=abs(sin(p.x*.19+p.y*.37+4.*dn(p*.12)));c=mix(c,vec3(.90,.88,.83),smoothstep(.028,.010,v)*k1*.55);
+  vec2 gq=p/vec2(11.,8.),gi=floor(gq),gf=(gq-gi-.5)*vec2(11.,8.)-(vec2(dh(gi+5.),dh(gi+8.))-.5)*vec2(7.,4.);float r=length(gf*vec2(.8,1.))*(1.+.12*sin(atan(gf.y,gf.x)*5.)),R=.45+.5*dh(gi+2.);
+  if(dh(gi)>.74&&r<R){vec3 cr=dh(gi+1.)>.6?vec3(.58,.30,.82):dh(gi+1.)>.3?vec3(.25,.66,.80):vec3(.86,.62,.24);float an=atan(gf.y,gf.x);vec3 g=r>R*.86?c*.55:r>R*.74?vec3(.88,.85,.80):cr*(.55+.75*dh(vec2(floor(an*5.),floor(r*9.))));if(r<R*.26)g=cr*.22;c=mix(c,g,k1);}
+  c=big(c,p,1.);c*=1.+(dh(floor(p*34.))-.5)*.26*k2;c*=1.+(dn(p*5.)-.5)*.14*k1;return c;}
+`;
 
 const PATTERNS = /* glsl */`
 float ln(float v,float w){float f=fwidth(v);float d=abs(fract(v-.5)-.5);return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.-f*2.2,0.,1.);}
@@ -212,16 +274,6 @@ vec3 kitWear(vec3 c,vec3 p,vec3 n,float mt,float outd){
   if(k1>0.){float s=max(c.r,max(c.g,c.b))+1e-3,rg=(c.r-c.g)/s,br=smoothstep(.15,.40,(c.r-c.b)/s)*smoothstep(.10,.25,rg)*(1.-smoothstep(.70,.82,rg))*(1.-step(.4,mt));
     float gr=dn(vec2(q.x*2.2,q.y*34.))*.65+dn(vec2(q.x*6.,q.y*95.))*.35;v*=1.+mix((dn(q*30.)-.5)*.10,(gr-.5)*.50,br)*k1;if(mt>.4)v*=1.+(dn(vec2(q.x*3.,q.y*80.))-.5)*.26*k1;}
   return c*v;}
-// solid rock: blocks with fine cracks between them, grain, a vein of quartz, and once in a while a geode
-vec3 rk(vec3 c,vec2 p){
-  float fw=max(fwidth(p.x),fwidth(p.y)),k1=clamp(1.-fw*1.5,0.,1.),k2=clamp(1.-fw*8.,0.,1.);if(k1<=0.)return c;
-  vec2 w=p+.9*vec2(dn(p*.6),dn(p*.6+9.))-.45;
-  for(int s=0;s<2;s++){vec2 q=w*(s==0?vec2(.42,.6):vec2(1.35,1.8)),i=floor(q),f=q-i;float a=9.,b=9.;vec2 id=vec2(0.);for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(float(x),float(y)),o=g+vec2(dh(i+g),dh(i+g+17.))*.86-f;float d=dot(o,o);if(d<a){b=a;a=d;id=i+g;}else if(d<b)b=d;}
-    float e=sqrt(b)-sqrt(a),k=s==0?k1:clamp(1.-fw*4.,0.,1.);c*=1.+(dh(id+3.)-.5)*(s==0?.20:.13)*k;c*=1.-(s==0?.34:.20)*k*smoothstep(s==0?.05:.07,.0,e);c*=1.+.10*k*smoothstep(.16,.07,e)*step(.07,e);}
-  float v=abs(sin(p.x*.19+p.y*.37+4.*dn(p*.12)));c=mix(c,vec3(.90,.88,.83),smoothstep(.028,.010,v)*k1*.55);
-  vec2 gq=p/vec2(11.,8.),gi=floor(gq),gf=(gq-gi-.5)*vec2(11.,8.)-(vec2(dh(gi+5.),dh(gi+8.))-.5)*vec2(7.,4.);float r=length(gf*vec2(.8,1.))*(1.+.12*sin(atan(gf.y,gf.x)*5.)),R=.45+.5*dh(gi+2.);
-  if(dh(gi)>.74&&r<R){vec3 cr=dh(gi+1.)>.6?vec3(.58,.30,.82):dh(gi+1.)>.3?vec3(.25,.66,.80):vec3(.86,.62,.24);float an=atan(gf.y,gf.x);vec3 g=r>R*.86?c*.55:r>R*.74?vec3(.88,.85,.80):cr*(.55+.75*dh(vec2(floor(an*5.),floor(r*9.))));if(r<R*.26)g=cr*.22;c=mix(c,g,k1);}
-  c*=1.+(dh(floor(p*34.))-.5)*.26*k2;c*=1.+(dn(p*5.)-.5)*.14*k1;return c;}
 vec3 bump(vec3 N,vec3 P,float h,float k){vec3 sx=dFdx(P),sy=dFdy(P),r1=cross(sy,N),r2=cross(N,sx);float d=dot(sx,r1),ad=abs(d);if(ad<1e-10)return N;vec2 g=clamp(vec2(dFdx(h),dFdy(h)),-.25,.25);vec3 o=(g.x*r1+g.y*r2)*k/ad;float l=length(o);if(l>.9)o*=.9/l;return normalize(N-sign(d)*o);}
 `;
 // what a wall or floor is made of, seen where the cut goes through it: planks, blocks, plate, or concrete with its bars
@@ -292,6 +344,7 @@ export function patch(mat, o = {}) {
       varying vec3 vF; varying vec3 vN2; varying vec3 vMt;
       ${o.surface ? 'varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;varying vec2 vTh;' + PATTERNS + DETAIL + SECTION : ''}
       ${o.hull ? PATTERNS + DETAIL : ''}${o.kit ? 'varying vec3 vLp;varying vec3 vLn;' + DETAIL : ''}
+      ${/\b(rk|big)\(/.test((o.fColor || '') + (o.capColor || '')) ? GROUND : ''}
       ${o.fHead || ''}`);
     f = f.replace('#include <clipping_planes_fragment>', `
       ${o.cull || o.noclip ? '' : o.keepX ? `if((cutAway(vF)&&vF.x>${o.keepX[0].toFixed(2)}&&vF.x<${o.keepX[1].toFixed(2)})||vF.y>uTop) discard;` : 'if(cutAway(vF)) discard;'}

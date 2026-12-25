@@ -26,6 +26,7 @@ export const SOIL = (a, b, h = 1.6, finds = 1) => `{${NZ}vec2 P=vF.xy;float fw=m
     else if(pick<.47){float bw=.24*sqrt(max(0.,1.-pow(abs(ef.y+.05)/.3,2.)));m=max(step(abs(ef.x),bw),step(abs(ef.x),.09)*step(abs(ef.y-.27),.07));bn=vec3(.72,.38,.22);ln2=step(.5,fract(ef.y*9.))*step(abs(ef.y+.05),.12);m*=step(.0,ef.x+.24-.12*step(.1,ef.y));}
     else if(pick<.53){m=smoothstep(.34,.32,max(abs(ef.x)*.9,abs(ef.y)*1.35));bn=vec3(.45,.28,.14);ln2=step(abs(ef.y-.06),.02)+step(abs(abs(ef.x)-.26),.02);if(length(ef-vec2(0.,.02))<.05)bn=vec3(.95,.75,.25);}
     c=mix(c,bn*(1.-.45*clamp(ln2,0.,1.))*(.92+.14*dn(P*30.)),m*k1);}
+  c=big(c,P,${finds ? '0.' : '2.'});
   if(k2>0.){float gr=h1(floor(P*26.));c*=1.+(step(.86,gr)*.22-step(gr,.10)*.20)*k2*smoothstep(.5,.3,length(fract(P*26.)-.5));}
   diffuseColor.rgb=c;}`;
 export const STONE = (a, b, w = 1.2, h = .6, k = .3) => `{${NZ}float r=floor(vF.y/${h.toFixed(2)});vec2 u=vec2(vF.x/${w.toFixed(2)}+.5*mod(r,2.)+.13*h1(vec2(r,2.)),vF.y/${h.toFixed(2)});vec3 c=mix(${v3(a)},${v3(b)},h1(floor(u)));c*=.94+.10*n1;c*=1.-${k.toFixed(2)}*max(ln(u.x,.03),ln(u.y,.05));diffuseColor.rgb=c;}`;
