@@ -11,7 +11,7 @@ def('ktally', b => { for (let r = 0; r < 3; r++) for (let k = 0; k < 7; k++) { f
 def('kbones', b => { b.sph(.12, 0, .12, 0, '#e4dcc4', { seg: 8 }); for (const e of [-.04, .04]) b.sph(.026, e, .13, .1, '#2a241c', { seg: 5 }); for (let i = 0; i < 5; i++) b.tor(.15 - i * .012, .012, -.32 - i * .09, .12, 0, '#e4dcc4', { seg: 9, ts: 3, ry: H }); b.bar([-.25, .1, 0], [-.85, .05, 0], .02, '#d8d0b8'); for (const e of [-1, 1]) { b.bar([-.85, .05, 0], [-1.25, .04, e * .16], .024, '#e4dcc4'); b.bar([-1.25, .04, e * .16], [-1.65, .04, e * .1], .02, '#e4dcc4'); } b.tor(.07, .014, -1.6, .06, .1, '#4a4f52', { seg: 8, rx: H, ...ME }); seq(5, i => b.tor(.035, .009, -1.7 - i * .06, .03, .14 + i * .03, '#4a4f52', { seg: 6, ts: 3, rx: i % 2 ? H : 0, ...ME })); });
 def('kboard', b => { b.box(.6, .05, .6, 0, .28, 0, WD); b.box(.5, .25, .5, 0, 0, 0, '#5d4226'); seq(16, i => (i + (i >> 2)) % 2 && b.box(.14, .005, .14, -.21 + (i % 4) * .14, .33, -.21 + (i >> 2) * .14, '#33261a')); seq(7, i => b.cyl(.025, .035, .1, -.21 + (i * 3 % 4) * .14, .33, -.21 + (i % 4) * .14, i % 2 ? '#e4dcc4' : '#3a2a1c', { seg: 6 })); });
 export default c => {
-  const { put, force, row, scatter, folk, who } = c, g = c.ground;
+  const { put, force, row, scatter, folk, who, round, wall } = c, g = c.ground;
   c.zone = 'O'; const F = ['#c9302a', '#e8c040', '#8a5aa8', '#f4efe4'], TC = ['#c9943a', '#6a8a4a', '#a8483a'], y = (x, z) => { const v = g(x, z); return Math.abs(v - g(x + .8, z)) + Math.abs(v - g(x, z + .8)) < .35 ? v : null; };
   // the yard: hens, pigs, archery, carpentry, beehives, washing, a stone thrower being mended
   const Y0 = [[-55, 57], [-33, -8.6]], Y1 = [[-55, 57], [8.8, 29]];
@@ -26,4 +26,7 @@ export default c => {
   scatter(['zRat'], [-9, 25], [-6, -.4], -7.54, 12, {});
   // the oubliette, now that one can see into it
   c.zone = 'M'; force('ktally', 57.6, -9.8, -5.0, .42); force('kbones', 64.2, -11.96, -3.0, .5); put('kboard', 58.6, -11.96, -1.0, .3); c.who('captive', 57.8, -11.94, -1.0, { act: 'sit', yaw: H, where: 'Oubliette', note: 'Plays chess against a rat. The rat is winning.' }); scatter(['zBuck', 'zRat', 'zRat', 'zRat'], [56, 64], [-4, -.4], -11.96, 5, { tint: ['#c9b06a', '#5d4632'] });
+  // the round tower and the gate had bare walls
+  c.zone = 'M'; round(/^Archers/, ['wShield', 'wTools', 'walltorch', 'wAntlers', 'wBannerT', 'walltorch'], { step: 1.8 }); round(/^Falcon/, ['wShelfW', 'wBannerT', 'walltorch', 'wCoats', 'wNiche', 'wTools'], { step: 1.8 }); round(/^Alchemist/, ['wShelfW', 'wHerbs', 'walltorch', 'wShelfW', 'wPans', 'wScroll'], { step: 1.7 }); round(/^Prison/, ['walltorch', 'ktally', 'wTools', 'wCoats'], { step: 2.3 }); round(/^(Falcon|Alchemist|Archers)/, ['wLancet', 'wHerbs', 'wLancet', 'wAntlers'], { step: 3.2, up: 1.75 });
+  wall(/^Gate passage/, ['wShield', 'armsrack', 'walltorch', 'wBannerT', 'armsrack', 'walltorch'], { step: 2 });
 };
