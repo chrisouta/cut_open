@@ -239,11 +239,12 @@ function update(dt) {
   const dist = cam.position.distanceTo(ctl.target); root.classList.toggle('near', dist < (D.nearAt || 130)); cam.near = clamp(dist * .04, .12, 8); cam.far = 2600; cam.updateProjectionMatrix();
   { const c = cam.position, W = D.world, wet = W.draft && Math.abs(c.x) < W.x - 1 && c.z > W.z + 1 && c.z < E.uSeaF.value && c.y < W.draft - .2; post.mOut.uniforms.uWet.value = wet ? 1 : 0; post.mOut.uniforms.uNight.value = n; }
   // only draw what can be seen
+  const zc = U.uCut.value, xa = U.uX0.value, xb = U.uX1.value, gone = g => g.z0 > zc && g.x0 > xa && g.x1 < xb;   // lies wholly in the part that is cut away
   const closed = U.uCut.value > Q.max - 1.4 && S.deck == null, deck = S.topNow < lid, Zn = M.zone;
-  for (const g of groups) { let v = g.zone === 'O' || (deck ? true : closed ? !!D.form.skin && !g.lod : g.zone === 'S' ? U.uCut.value > Zn.sCut : g.zone === 'P' ? U.uCut.value < Zn.pCut : true); if (v && g.lod) v = cam.position.distanceTo(g.s.center) - g.s.radius < g.lod; g.mesh.visible = v; }
+  for (const g of groups) { let v = g.zone === 'O' || (deck ? true : closed ? !!D.form.skin && !g.lod : g.zone === 'S' ? U.uCut.value > Zn.sCut : g.zone === 'P' ? U.uCut.value < Zn.pCut : true); if (v && g.lod) v = cam.position.distanceTo(g.s.center) - g.s.radius < g.lod; if (v && gone(g)) v = false; g.mesh.visible = v; }
   // close-up figures for the nearest groups only, up to a couple of hundred people at a time
   let cuts = 6, left = 220; const by = S.crowd; for (const c of by) c.d = cam.position.distanceTo(c.s.center) - c.s.radius; for (const c of by) c.q = cam.position.distanceTo(c.s.center); const ns = small ? [] : by.filter(c => c.d < 18).sort((a, b) => a.q - b.q); for (const c of by) c.nr = false; for (const c of ns) { if (left < 0) break; const n = c.hi.geometry.instanceCount; if (n > left + 60) continue; left -= n; if (!c.ul) { if (cuts-- > 0) c.ul = c.near(); else continue; } c.nr = true; }
-  for (const c of by) { const far = c.d > (small ? 70 : 110); if (c.ul) c.ul.visible = c.nr; c.hi.visible = !far && !c.nr; c.lo.visible = far; }
+  for (const c of by) { const far = c.d > (small ? 70 : 110), v = !gone(c); if (c.ul) c.ul.visible = c.nr && v; c.hi.visible = v && !far && !c.nr; c.lo.visible = v && far; }
 }
 let last = 0, frames = 0, live = false;
 function frame(now) {

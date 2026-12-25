@@ -794,7 +794,7 @@ const geos = {}, p0 = l => l[0];
 export function buildPeople(scene) {
   const B2 = new Map();
   for (const p of people) {
-    const cx = (p.x + p.to[0]) / 2, cy = (p.y + p.to[1]) / 2, k = `${p.body}|${p.hat}|${p.extra}|${p.tool}|${Math.floor((cx + 1000) / M.crowd[0])},${Math.floor((cy + 1000) / M.crowd[1])}`;
+    const cx = (p.x + p.to[0]) / 2, cy = (p.y + p.to[1]) / 2, k = `${p.body}|${p.hat}|${p.extra}|${p.tool}|${Math.floor((cx + 1000) / M.crowd[0])},${Math.floor((cy + 1000) / M.crowd[1])}${Math.min(p.z, p.to[2]) > M.cut.def + 1.2 ? 'F' : ''}`;
     if (!B2.has(k)) B2.set(k, []);
     B2.get(k).push(p);
   }
@@ -821,7 +821,7 @@ export function buildPeople(scene) {
     f.setIndex(ls.index); f.instanceCount = list.length; f.boundingSphere = g.boundingSphere; const lo = new THREE.Mesh(f, matMan); lo.receiveShadow = true; lo.visible = false;
     // and a close-up one, cut out only when somebody comes that near
     const near = () => { const nk = 'near|' + gk, ns = geos[nk] || (geos[nk] = figure(...gk.split('|'), 1)), n = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'normal', 'color', 'aM', 'aP']) n.setAttribute(a, ns.attributes[a]); for (const a in g.attributes) if (a[0] === 'i') n.setAttribute(a, g.attributes[a]); n.setIndex(ns.index); n.instanceCount = list.length; n.boundingSphere = g.boundingSphere; const u = new THREE.Mesh(n, matMan); u.receiveShadow = true; scene.add(u); return u; };
-    scene.add(m, lo); out.push({ hi: m, lo, near, s: g.boundingSphere });
+    scene.add(m, lo); out.push({ hi: m, lo, near, s: g.boundingSphere, z0: box.min.z - 1, x0: box.min.x - 1, x1: box.max.x + 1 });
   }
   return { meshes: out, kinds: Object.keys(geos).length };
 }

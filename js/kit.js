@@ -126,7 +126,7 @@ const zoneOf = (y, z) => zoneOverride || (y > M.zone.top ? 'O' : z > M.zone.s ? 
 const white = [1, 1, 1];
 export function put(name, x, y, z, ry = 0, tint = null, s = 1, o = {}) {
   const d = defs[name]; if (!d) throw new Error('no prop ' + name);
-  const zone = o.zone || zoneOf(y, z), k = `${name}|${at(x, y)}|${zone}`;
+  const zone = o.zone || zoneOf(y, z), k = `${name}|${at(x, y)}|${zone}${z > M.cut.def + 1 ? 'F' : ''}`;
   let b = buckets.get(k);
   if (!b) buckets.set(k, b = { name, zone, m: [], c: [] });
   _e.set(o.rx || 0, ry, o.rz || 0, 'YXZ');
@@ -149,7 +149,7 @@ export function slab(x0, y0, z0, x1, y1, z1, pat, a, b = a, cap = .85, o = {}) {
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
   const span = z1 - z0 > M.zone.span;
   const zone = o.zone || zoneOverride || (y0 > M.zone.top - .1 && y1 > M.zone.top + .4 ? 'O' : span ? 'M' : zoneOf(cy, cz)), out = o.out ? 1 : 0;
-  const k = `${at(cx, cy)}|${zone}|${out}`;
+  const k = `${at(cx, cy)}|${zone}|${out}${z0 > M.cut.def ? 'F' : ''}`;
   let s = surf.get(k); if (!s) surf.set(k, s = { zone, out, m: [], S: [], A: [], B: [], P: [] });
   _m.compose(_v.set(cx, cy, cz), _q.identity(), _s.set(x1 - x0, y1 - y0, z1 - z0));
   s.m.push(..._m.elements); s.S.push(x1 - x0, y1 - y0, z1 - z0);
@@ -192,7 +192,9 @@ export function buildAll(scene) {
     mesh.castShadow = d.shadow && !d.lod; mesh.receiveShadow = true;
     mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 4;
     scene.add(mesh);
-    groups.push({ mesh, zone: b.zone, lod: d.lod, s: mesh.boundingSphere });
+    const q = d.box, R = Math.hypot(Math.max(-q[0], q[3]), Math.max(-q[1], q[4]), Math.max(-q[2], q[5])), g = { mesh, zone: b.zone, lod: d.lod, s: mesh.boundingSphere, z0: 1e9, x0: 1e9, x1: -1e9 };
+    for (let i = 0; i < b.m.length; i += 16) { const m = b.m, r = R * Math.sqrt(Math.max(m[i] ** 2 + m[i + 1] ** 2 + m[i + 2] ** 2, m[i + 4] ** 2 + m[i + 5] ** 2 + m[i + 6] ** 2, m[i + 8] ** 2 + m[i + 9] ** 2 + m[i + 10] ** 2)); g.z0 = Math.min(g.z0, m[i + 14] - r); g.x0 = Math.min(g.x0, m[i + 12] - r); g.x1 = Math.max(g.x1, m[i + 12] + r); }
+    groups.push(g);
   }
   stats.kinds = kinds.size;
   for (const s of surf.values()) {
@@ -203,7 +205,9 @@ export function buildAll(scene) {
     mesh.customDepthMaterial = depthKit; mesh.castShadow = mesh.receiveShadow = true;
     mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 4;
     scene.add(mesh); stats.tris += n * 12;
-    groups.push({ mesh, zone: s.zone, lod: 0, s: mesh.boundingSphere });
+    const g2 = { mesh, zone: s.zone, lod: 0, s: mesh.boundingSphere, z0: 1e9, x0: 1e9, x1: -1e9 };
+    for (let i = 0, k = 0; i < s.m.length; i += 16, k += 3) { g2.z0 = Math.min(g2.z0, s.m[i + 14] - s.S[k + 2] / 2); g2.x0 = Math.min(g2.x0, s.m[i + 12] - s.S[k] / 2); g2.x1 = Math.max(g2.x1, s.m[i + 12] + s.S[k] / 2); }
+    groups.push(g2);
   }
 }
 
