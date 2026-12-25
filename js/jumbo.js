@@ -6,6 +6,7 @@ import { person } from './people.js';
 import { setPlan, topUp, R, room, rooms, F, W, L, FIT, front } from './plan.js';
 import { clamp, lerp, rnd, rr, pick, patch, U, lightRoom } from './core.js';
 import { paint, mesh, railRun, lines, poly, gridMesh, mover, plateGeo } from './shape.js';
+import { crust, SOIL, POUR } from './solid.js';
 import { moving, tick, resolve } from './navy.js';
 import { label } from './world.js';
 
@@ -92,7 +93,8 @@ function cabins(s) {
 function airport(s) {
   const zF = 33.4, zB = -64, TZ = -39, y1 = 5.0; setZone('O'); setOneMat(matOut);
   one(s, b => { b.box(X * 2, 1.0, zF - zB, 0, -1.02, (zF + zB) / 2, '#a5a59c'); for (let x = -X + 7; x < X; x += 7.6) b.box(.05, .02, zF - zB, x, -.02, (zF + zB) / 2, '#85857d'); for (let z = zB + 6; z < zF; z += 7.6) b.box(X * 2, .02, .05, 0, -.02, z, '#85857d'); b.box(76, .02, .22, 4, 0, 0, '#e6b81f'); for (const k of [-1, 1]) { b.box(40, .02, .16, 6, 0, k * 34.6 - (k > 0 ? 2 : 0), '#c1332b'); } b.box(.2, .02, 5, 26.4, 0, 0, '#f0eee6'); b.box(X * 2, 5, zF - zB, 0, -6.04, (zF + zB) / 2, '#8a7a62'); });
-  // underground: fuel hydrant, cables and a baggage tunnel in the cut face
+  // the rooms below lie outside the aircraft, so their walls must not be trimmed to its body
+  crust(s, 'jb', { X, Y0: -6.04, Y1: 0, ZF: zF, S: 14 }, [[[[-X, -6.04], [X, -6.04], [X, -1.02], [-X, -1.02]], SOIL([.46, .38, .28], [.56, .47, .35], 1.3)], [[[-X, -1.02], [X, -1.02], [X, -.03], [-X, -.03]], POUR([.66, .65, .60], [.60, .59, .55], 7.6, 1.0)]]).out = 1;
   // jet bridges
   for (const [x, z1, k] of [[23.2, -3.0, 0], [11.2, -3.35, 1]]) { const z0 = TZ + .5, len = z1 - z0, x2 = x - (k ? 0 : 0); slab(x - 1.5, FL - .3, z0, x + 1.5, FL - .02, z1, 0, '#8d979c', '#8d979c', .5, { zone: 'O', out: 1 }); one(s, b => { b.box(3.2, .2, len, x2, FL + 2.7, (z0 + z1) / 2, '#d9dcdc'); for (const e of [-1, 1]) { b.box(.08, .9, len, x + e * 1.52, FL - .05, (z0 + z1) / 2, '#d9dcdc'); b.box(.1, .12, len, x + e * 1.52, FL + 2.55, (z0 + z1) / 2, NAVY); } for (let z = z0; z <= z1; z += 1.9) for (const e of [-1, 1]) b.box(.1, 2.7, .1, x + e * 1.52, FL, z, '#a9b2b6'); b.box(4.2, 3.1, 2.6, x, FL - .3, z1 - 1.1, '#5d6a78'); b.box(1.2, 2.2, 2.7, x, FL, z1 - 1.0, '#23282c'); for (const z of [-14, -30]) { b.box(.8, FL - 1, .8, x, .9, z, '#8d979c'); b.box(4.4, .5, 1, x, .8, z, '#5d666b'); for (const e of [-1, 1]) b.rod(.6, .5, x + e * 1.9, .6, z, 'x', '#1d2023', { seg: 16 }); } }); for (let i = 0; i < 24; i++) { const z = rr(z0 + 1, z1 - 3); person(pick(['trav', 'travw', 'trav', 'biz', 'travd', 'kid']), x + rr(-.9, .9), FL + .02, z, { act: i % 3 ? 'walk' : 'idle', to: [x + rr(-.6, .6), FL + .02, cl(z + rr(3, 9), z0, z1 - 2.6)], yaw: 0, tool: pick(['suitcase', 'case', '', 'suitcase']), where: 'Jet bridge', note: 'Boarding pass in one hand, passport in the other.' }); } rooms.push({ deck: '', x0: x - 1.6, x1: x + 1.6, z0, z1, y: FL - .1, h: 2.8, name: 'Jet bridge', open: 1 }); }
   // terminal: glass front with the baggage hall below, the gates above and a lounge on top
@@ -108,7 +110,7 @@ function airport(s) {
   setZone(null); setOneMat(null);
   const f = 'italic 700 90px "Barlow Condensed", "Arial Narrow", sans-serif', m = label(s, 'BOEING 747-400', 4, 6.95, 3.12, .95, f, '#1f3a63'); m.renderOrder = 0; moving.push(() => { m.visible = U.uCut.value > 3.4; });
 }
-export const form = { id: 'jumbo', seed: 747, sheer: [0, 0, 100, 2], hb: hbF, hull: [-36, 36, 1.5, 10.8, 10.6], lamp: [-X, X, -2, 17, 22, 1.5, 2.0], indoors: 'float h=hullHB(p.x,p.y);if(p.y>2.1&&p.y<10.5&&abs(p.z)<h-.1)return 1.;return 0.;', chunk: [24, 1e4], crowd: [34, 20], fits: () => true,
+export const form = { id: 'jumbo', seed: 747, sheer: [0, 0, 100, 2], hb: hbF, hull: [-36, 36, 1.5, 10.8, 10.6], lamp: [-X, X, -2, 17, 22, 1.5, 2.0], indoors: 'if(p.y<-1.1)return 1.;float h=hullHB(p.x,p.y);if(p.y>2.1&&p.y<10.5&&abs(p.z)<h-.1)return 1.;return 0.;', chunk: [24, 1e4], crowd: [34, 20], fits: () => true,
   zone: { top: 1e4, s: .36, p: -50, span: 60, sCut: .38, pCut: -50 }, cut: { max: 36, min: -3.1, def: CUT, x: [-X - 1, X + 1], open: 33.5, lifted: 33.5, seaMin: -4 }, bounds: { x: 50, y0: -7, y1: 24, z: 66, far: 300, near: .9 }, sun: { l: -62, r: 62, t: 48, b: -50, at: [0, 0, -14], bias: .05 } };
 const PL = [
   ['Upstairs', [['Cockpit', 27.9, 9, 0, 7.5, 24, 8, CUT, 'The flight deck sits upstairs, so that the nose of a freighter can swing open below it.'], ['Upper deck', 18.6, 8.8, 0, 13, 4, 7, CUT, 'A small cabin of its own, reached by stairs.'], ['Pilots’ bunks', 24.3, 8.8, 0, 7, 0, 8, CUT, 'Relief pilots sleep a few steps behind the cockpit.']]],

@@ -440,7 +440,7 @@ export const ROLE = {
 const SKIN = ['#e8bd9c', '#dba987', '#f0cbae', '#c98f6c', '#e3b390', '#d49f7c', '#8a5a3e'];
 const HAIR = ['#2b1d14', '#4a3018', '#6d4a26', '#1b1613', '#8c6a3c', '#777069', '#a5563a'];
 
-function figure(body, hat, extra, tool, fine) {
+function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lantern: 'lamp' }[tool] || tool;
   const b = new B(), sk = body === 'dress', w = body === 'woman' || sk, robe = body === 'robe', tun = body === 'tunic', kilt = body === 'kilt', up = kilt ? 2 : 0;
   const P = (part, slot, f) => { b.extra = [part, slot]; f(); };
   const c4 = 4; if (fine) b.q = 2;
@@ -604,6 +604,20 @@ function figure(body, hat, extra, tool, fine) {
   if (tool === 'pick') P(11, c4, () => { b.bar([hx, .86, -.05], [hx, .86, .62], .016, '#a07a48'); b.box(.03, .42, .05, hx, .65, .6, '#7d868a', { metal: .7 }); });
   if (tool === 'flag') P(11, c4, () => { b.bar([hx, .2, .05], [hx, 2.9, .05], .016, '#7a5a34'); b.box(.02, .5, .75, hx, 2.35, -.35, '#c1332b'); });
   if (tool === 'quill') P(13, c4, () => { b.box(.24, .015, .3, 0, 1.08, .32, '#f3e9cf', { rx: -.35 }); b.bar([.09, 1.12, .3], [.16, 1.3, .24], .008, '#fff'); });
+  if (tool === 'lamp') P(11, c4, () => { b.tor(.05, .007, hx, .8, .03, '#3a3d42', { seg: 8, ts: 3 }); b.cyl(.05, .055, .03, hx, .72, .03, '#3a3d42', { seg: 7 }); b.cyl(.04, .04, .1, hx, .62, .03, '#ffe2a0', { seg: 7, glow: 2.2 }); b.cyl(.055, .055, .03, hx, .59, .03, '#b8862c', { seg: 7, metal: .7 }); });
+  if (tool === 'mug') P(11, c4, () => { b.cyl(.038, .034, .085, hx, .82, .06, '#e8e4da', { seg: 8 }); b.cyl(.033, .033, .004, hx, .902, .06, '#5a3a22', { seg: 8 }); b.tor(.024, .006, hx, .865, .105, '#e8e4da', { seg: 7, ts: 3, ry: Math.PI / 2 }); });
+  if (tool === 'brush') P(11, c4, () => { b.bar([hx, .86, -.04], [hx, .86, .17], .013, '#a07a48'); b.box(.1, .03, .06, hx, .845, .19, '#8a9196', { metal: .6 }); b.box(.095, .03, .1, hx, .845, .26, '#d8c9a0'); });
+  if (tool === 'mop') P(13, c4, () => { b.bar([-.12, 1.35, .22], [.16, .12, .72], .015, '#a07a48'); for (let i = 0; i < 6; i++) b.bar([.16, .14, .72], [.16 + Math.cos(i * 1.05) * .15, .015, .72 + Math.sin(i * 1.05) * .13], .024, '#e4dfd0'); });
+  if (tool === 'balloon') P(11, c4, () => { b.bar([hx, .86, .03], [hx + .06, 1.95, .05], .004, '#e8e4da'); b.sph(.17, hx + .06, 2.14, .05, ['#d8302a', '#2f7fd0', '#f0b82a'][hat.length % 3], { seg: 9, sy: 1.2 }); });
+  if (tool === 'sack') P(13, c4, () => { b.sph(.2, .1, 1.42, -.22, '#a5804a', { seg: 8, sy: 1.25 }); b.cyl(.05, .09, .1, .14, 1.62, -.16, '#8d6c3c', { seg: 6 }); });
+  if (tool === 'staff') P(11, c4, () => { b.bar([hx, .02, .05], [hx, 1.72, .05], .016, '#6b4a2a'); b.sph(.03, hx, 1.74, .05, '#8a6a42', { seg: 6 }); });
+  if (tool === 'poles') for (const [q, d] of [[10, -1], [11, 1]]) P(q, c4, () => { b.bar([d * hx, .9, .04], [d * (hx + .05), .02, -.12], .009, '#3a3d42'); b.tor(.045, .007, d * (hx + .045), .1, -.105, '#d8302a', { seg: 8, ts: 3, rx: Math.PI / 2 }); });
+  if (tool === 'hammer') P(11, c4, () => { b.bar([hx, .86, -.03], [hx, .86, .24], .013, '#a07a48'); b.box(.04, .13, .045, hx, .8, .25, '#6d767b', { metal: .8 }); });
+  if (tool === 'trowel') P(11, c4, () => { b.bar([hx, .86, -.02], [hx, .86, .1], .014, '#a07a48'); b.box(.09, .008, .17, hx, .85, .19, '#b9c0c4', { metal: .8 }); });
+  if (tool === 'clipboard') P(13, c4, () => { b.box(.21, .015, .29, -.02, 1.09, .32, '#8a5a30', { rx: -.5 }); b.box(.18, .017, .24, -.02, 1.095, .325, '#fbf6e6', { rx: -.5 }); b.box(.07, .025, .03, -.02, 1.16, .43, '#9aa2a6', { rx: -.5, metal: .7 }); });
+  if (tool === 'saw') P(11, c4, () => { b.box(.03, .1, .1, hx, .81, .03, '#8a5a30'); b.box(.006, .09, .42, hx, .81, .28, '#cfd6da', { metal: .8 }); });
+  if (tool === 'net') P(11, c4, () => { b.bar([hx, .7, -.1], [hx, 1.35, .75], .012, '#a07a48'); b.tor(.15, .01, hx, 1.47, .9, '#8a9196', { seg: 11, ts: 3, rx: -.7 }); b.cyl(.14, .02, .26, hx, 1.2, .95, '#e8e4da', { seg: 8, open: 1 }); });
+  if (tool === 'crate') P(13, c4, () => { b.box(.42, .27, .3, 0, .96, .34, '#b98d55'); b.box(.43, .035, .31, 0, 1.0, .34, '#9a7240'); b.box(.43, .035, .31, 0, 1.15, .34, '#9a7240'); });
   if (tool === 'dogs') P(14, c4, () => { for (const [x, z, c] of [[.5, .7, '#6d4a2a'], [.15, 1.0, '#e9e2d2']]) { b.box(.13, .15, .38, x, .2, z, c); b.box(.11, .13, .15, x, .34, z + .24, c); for (const q of [-.13, .13]) b.box(.12, .22, .04, x, 0, z + q, c); b.bar([x, .4, z + .15], [.2, .88, .15], .006, '#33231a'); } });
   if (!extra && ['none', 'bun', 'long', 'bob', 'flat', 'fedora', 'straw'].includes(hat) && !robe) for (let i = 0; i < b.x.length / 2; i++) if (b.x[i * 2 + 1] === 0) b.m[i * 3 + 2] = 1;
   return b.geo();
@@ -775,7 +789,7 @@ export function settle() {
 }
 
 // things carried in front with both hands; a quarter added to the pose number tells the shader to raise the arms
-const HOLD = new Set(['tray', 'book', 'letter', 'towel', 'shell', 'paper', 'accordion', 'laptop', 'camera', 'broom', 'basket', 'rope', 'musket', 'quill', 'fan']);
+const HOLD = new Set(['crate', 'clipboard', 'mop', 'tray', 'book', 'letter', 'towel', 'shell', 'paper', 'accordion', 'laptop', 'camera', 'broom', 'basket', 'rope', 'musket', 'quill', 'fan']);
 const geos = {}, p0 = l => l[0];
 export function buildPeople(scene) {
   const B2 = new Map();
