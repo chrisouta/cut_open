@@ -192,8 +192,8 @@ export function buildAll(scene) {
     mesh.castShadow = d.shadow && !d.lod; mesh.receiveShadow = true;
     mesh.computeBoundingSphere(); mesh.boundingSphere.radius += 4;
     scene.add(mesh);
-    const q = d.box, R = Math.hypot(Math.max(-q[0], q[3]), Math.max(-q[1], q[4]), Math.max(-q[2], q[5])), g = { mesh, zone: b.zone, lod: d.lod, s: mesh.boundingSphere, z0: 1e9, x0: 1e9, x1: -1e9 };
-    for (let i = 0; i < b.m.length; i += 16) { const m = b.m, r = R * Math.sqrt(Math.max(m[i] ** 2 + m[i + 1] ** 2 + m[i + 2] ** 2, m[i + 4] ** 2 + m[i + 5] ** 2 + m[i + 6] ** 2, m[i + 8] ** 2 + m[i + 9] ** 2 + m[i + 10] ** 2)); g.z0 = Math.min(g.z0, m[i + 14] - r); g.x0 = Math.min(g.x0, m[i + 12] - r); g.x1 = Math.max(g.x1, m[i + 12] + r); }
+    const q = d.box, R = Math.hypot(Math.max(-q[0], q[3]), Math.max(-q[1], q[4]), Math.max(-q[2], q[5])), g = { mesh, zone: b.zone, lod: d.lod, s: mesh.boundingSphere, z0: 1e9, z1: -1e9, x0: 1e9, x1: -1e9 };
+    for (let i = 0; i < b.m.length; i += 16) { const m = b.m, r = R * Math.sqrt(Math.max(m[i] ** 2 + m[i + 1] ** 2 + m[i + 2] ** 2, m[i + 4] ** 2 + m[i + 5] ** 2 + m[i + 6] ** 2, m[i + 8] ** 2 + m[i + 9] ** 2 + m[i + 10] ** 2)); g.z0 = Math.min(g.z0, m[i + 14] - r); g.z1 = Math.max(g.z1, m[i + 14] + 1); g.x0 = Math.min(g.x0, m[i + 12] - r); g.x1 = Math.max(g.x1, m[i + 12] + r); }
     groups.push(g);
   }
   stats.kinds = kinds.size;

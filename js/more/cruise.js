@@ -1,5 +1,5 @@
 // The cruise ship, second helping: towel swans, flamingo floats, ice carvings, karaoke, and laundry for six thousand.
-import { cradle, face, steps } from '../facade.js';
+import { cradle, face, steps, rear } from '../facade.js';
 import { PI, H, T, M, WD, WD2, DK, seq, D } from '../props5.js';
 import '../props6.js';
 D('liBarC', b => { b.box(1.3, .9, .6, 0, 0, 0, '#fff', T); b.box(1.4, .06, .7, 0, .9, 0, WD); seq(6, i => { b.cyl(.035, .02, .16, -.5 + i * .2, .96, .1, ['#f0903a', '#e84a6a', '#5ac0e0', '#8ad05a', '#f4d050', '#c06ae0'][i], { seg: 7 }); b.cyl(0, .06, .04, -.48 + i * .2, 1.16, .1, i % 2 ? '#fbfaf5' : '#e8604a', { seg: 6 }); }); b.cyl(.02, .02, 1.4, 0, .96, -.2, WD); b.cyl(0, 1.0, .4, 0, 2.2, -.1, '#d8b468', { seg: 12 }); });
@@ -15,4 +15,6 @@ export default c => {
   // the side: a real balcony for every cabin, portholes along the hull, painters slung over the side
   { c.zone = 'O'; let k = 0; for (let i = -43; i < 35; i++) for (let j = 0; j < 6; j++) { k = Math.imul(i * 31 + j * 1013 + 77, 2654435761) >>> 13; force(CB[k % 7], (i + .5) * 3.1, 26 + j * 2.9, 23.56, 0); } for (const x of steps(-108, 62, 3.1)) { force(Math.round(x * 7) % 4 ? 'crPort' : 'crPortF', x, 12, 23.5, 0); if (Math.round(x * 5) % 6) force(Math.round(x * 3) % 4 ? 'crPortF' : 'crPort', x + 1.5, 15.9, 23.5, 0); }
     cradle(c, -36, 10.6, 23.7, 'crhand', 'Over the side', ['Paints the ship blue. Is a little blue too.', 'A dolphin has been commenting all morning.']); cradle(c, 41, 11.4, 23.7, 'crhand', 'Over the side', ['Started at the bow in May.', 'Waves at cabin 6124. Cabin 6124 waves back.']); cradle(c, -88, 30.4, 24.7, 'crstew', 'The cabin side', ['Glass, glass, glass, glass, flamingo, glass.', '']); }
+  // the other side of the ship has cabins too
+  rear(c, p => { for (let i = -43; i < 35; i++) for (let j = 0; j < 6; j++) p(CB[(Math.imul(i * 37 + j * 911 + 5, 2654435761) >>> 13) % 7], (i + .5) * 3.1, 26 + j * 2.9, -23.56); for (const x of steps(-108, 62, 3.1)) { p(Math.round(x * 7) % 4 ? 'crPort' : 'crPortF', x, 12, -23.5); if (Math.round(x * 5) % 6) p(Math.round(x * 3) % 4 ? 'crPortF' : 'crPort', x + 1.5, 15.9, -23.5); } }); cradle(c, 8, 10.6, -23.7, 'crhand', 'Over the side', ['The shady side. Paint dries slower, so does the painter.', ''], 1);
 };

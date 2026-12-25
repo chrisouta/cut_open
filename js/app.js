@@ -241,7 +241,7 @@ function update(dt) {
   // only draw what can be seen
   const zc = U.uCut.value, xa = U.uX0.value, xb = U.uX1.value, gone = g => g.z0 > zc && g.x0 > xa && g.x1 < xb;   // lies wholly in the part that is cut away
   const closed = U.uCut.value > Q.max - 1.4 && S.deck == null, deck = S.topNow < lid, Zn = M.zone;
-  for (const g of groups) { let v = g.zone === 'O' || (deck ? true : closed ? !!D.form.skin && !g.lod : g.zone === 'S' ? U.uCut.value > Zn.sCut : g.zone === 'P' ? U.uCut.value < Zn.pCut : true); if (v && g.lod) v = cam.position.distanceTo(g.s.center) - g.s.radius < g.lod; if (v && gone(g)) v = false; g.mesh.visible = v; }
+  for (const g of groups) { let v = g.zone === 'R' ? cam.position.z < g.z1 : g.zone === 'O' || (deck ? true : closed ? !!D.form.skin && !g.lod : g.zone === 'S' ? U.uCut.value > Zn.sCut : g.zone === 'P' ? U.uCut.value < Zn.pCut : true); if (v && g.lod) v = cam.position.distanceTo(g.s.center) - g.s.radius < g.lod; if (v && gone(g)) v = false; g.mesh.visible = v; }
   // close-up figures for the nearest groups only, up to a couple of hundred people at a time
   let cuts = 6, left = 220; const by = S.crowd; for (const c of by) c.d = cam.position.distanceTo(c.s.center) - c.s.radius; for (const c of by) c.q = cam.position.distanceTo(c.s.center); const ns = small ? [] : by.filter(c => c.d < 18).sort((a, b) => a.q - b.q); for (const c of by) c.nr = false; for (const c of ns) { if (left < 0) break; const n = c.hi.geometry.instanceCount; if (n > left + 60) continue; left -= n; if (!c.ul) { if (cuts-- > 0) c.ul = c.near(); else continue; } c.nr = true; }
   for (const c of by) { const far = c.d > (small ? 70 : 110), v = !gone(c); if (c.ul) c.ul.visible = c.nr && v; c.hi.visible = v && !far && !c.nr; c.lo.visible = v && far; }

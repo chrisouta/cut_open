@@ -1,4 +1,5 @@
 // The jumbo's second helping: what is hidden above the ceiling and under the floor, a busier cabin, and a full apron.
+import { wins, front, steps, rear, cradle } from '../facade.js';
 import { def } from '../kit.js';
 const PI = Math.PI, H = PI / 2, ME = { metal: .7 }, SIL = '#c9ced2', WH = '#eef1f0', DK = '#23272c', YE = '#e8b81f', T = { tint: 1 }, seq = (n, f) => { for (let i = 0; i < n; i++) f(i); };
 const wheel = (b, x, z, r = .3, w = .22) => { b.cyl(r, r, w, x, r, z, DK, { rx: H, mid: 1, seg: 12 }); b.cyl(r * .5, r * .5, w + .02, x, r, z, SIL, { ...ME, rx: H, mid: 1, seg: 8 }); };
@@ -19,7 +20,8 @@ def('jcase', b => { b.box(.4, .6, .24, 0, .06, 0, '#fff', T); b.box(.02, .4, .02
 def('jscreen', b => { b.box(.03, .22, .34, 0, 0, 0, DK); b.box(.035, .18, .29, .002, .02, 0, '#5ab0e0', { glow: .7 }); b.box(.04, .05, .2, .004, .04, 0, '#e8c86a', { glow: .7 }); });
 def('jkiosk', b => { b.box(.5, 1.1, .4, 0, 0, 0, '#2f6ab0'); b.box(.44, .5, .08, 0, 1.15, .04, DK, { rx: -.2 }); b.box(.38, .42, .02, 0, 1.2, .09, '#bfe4f4', { rx: -.2, glow: .8 }); });
 def('jshop', b => { b.box(4, .16, 1.8, 0, 2.7, 0, '#fff', T); b.box(3.8, .4, .06, 0, 2.28, .88, '#fff', { ...T, glow: .3 }); b.box(3.8, 2.6, .1, 0, 0, -.85, '#e9e4d6'); seq(3, j => { b.box(3.4, .04, .35, 0, .6 + j * .6, -.62, WH); seq(12, i => b.box(.2, .26 + (i % 3) * .06, .2, -1.55 + i * .28, .64 + j * .6, -.62, ['#c0392b', '#e8b04a', '#3a8a9a', '#6a9a4a', '#8a5aa8', '#e9e6de'][(i + j * 5) % 6])); }); b.box(1.6, 1, .5, .9, 0, .3, '#5a4a3c'); b.box(.4, .3, .3, 1.2, 1, .3, DK); });
-export default c => {
+const JW = wins('juW', 2.4, 2, { nx: 2, ny: 1, fr: '#ece9e2', cur: ['#a8b8c8', '#d8c8a0', '#c8a8a0'], glass: '#3f5a68' });
+export default c => { c.roof = 15.4;
   const { put, force, row, scatter, folk, who } = c;
   // above the ceiling panels: air ducts, wiring and insulation; under the floor: tanks, bottles, looms
   c.zone = 'M'; for (const z of [-.45, -1.35]) row('jduct', [-23, 9], z, 3.05, 7.72, 0); for (const [z, y] of [[-.1, 7.6], [-.9, 7.62], [-1.8, 7.55]]) row('jloom', [-23, 9], z, 3.05, y, 0); row('jquilt', [-23, 8.6], -1.9, 1.02, 7.9, 0); row('jquilt', [-23, 8.6], -.6, 1.02, 8.2, 0, null, [1, 1, .7]);
@@ -36,4 +38,6 @@ export default c => {
   // the terminal behind
   scatter(['jshop'], [-43, 43], [-62, -56], 5.06, 9, { ry: 0, tint: ['#c0392b', '#2f6ab0', '#3a8a5a', '#d8742a'] }); scatter(['jkiosk', 'fPlantB', 'fBins', 'mPlanter', 'jcase', 'jcase', 'fSofaM', 'jcase'], [-44, 44], [-60, -40.5], 5.06, 90, { ry: 0, tint: ['#c0392b', '#2f6ab0', '#3a3f46', '#8a5aa8', '#e8b04a'] }); scatter(['fSofaM', 'fPlantB', 'mPlanter', 'fTableR', 'mStoolT', 'fBins'], [-44, 44], [-60, -47], 10.76, 44, { ry: 0, tint: ['#4a6a8a', '#8a5a3a', '#e9e4d6'] });
   folk(['trav', 'travw', 'biz', 'kid', 'sunm', 'sunw'], [-44, 44], [-60, -40.5], 5.08, 90, { act: ['walk', 'walk', 'idle', 'wave'], where: 'Departure lounge', must: 5, tool: ['suitcase', '', 'mobile', 'case'], note: ['At the wrong gate. Will find out in five minutes.', 'Has bought a very large chocolate bar.', 'Waving at the wrong aeroplane.', 'Flying for the first time.', 'Says the seat by the window is his. It is not.'] }); folk(['trav', 'travw', 'biz'], [-44, 44], [-60, -47], 10.78, 30, { act: ['walk', 'idle'], where: 'Airline lounge', must: 1, tool: ['glass', 'mobile', ''], note: ['Third free sandwich.'] });
+  // the road side of the terminal
+  { const Z = -63.58; front(c, JW, steps(-41.5, 24, 3.6), [6.2, 11.2], Z, { back: 1 }); rear(c, p => { steps(-41.5, 24, 3.6).forEach((x, i) => { if (i % 6 === 2) p('fcDoorG', x + 1.8, 0, Z, null, .8); if (i % 6 === 5) p('fcRoller', x + 1.8, 0, Z, null, .72); if (i % 4 === 0) p('fcPipe', x - 1.8, 0, Z + .05, '#d8d4c8', [1, 15.3, 1]); if (i % 2) p('fcLamp', x, 4.5, Z); }); }); cradle(c, 12, 9.2, Z - .1, 'ramp', 'The road side', ['Cleans the windows nobody looks out of.', ''], 1); }
 };
