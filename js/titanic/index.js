@@ -2,7 +2,7 @@
 import { form, Y, hb, FUNNELS } from './form.js';
 import { buildHull, buildSuper } from './ship.js';
 import { boilerRooms, engineRoom, turbine, shafts, updateMachinery, starboard, resetMachinery } from './machinery.js';
-import { buildRooms, DECKS, setScene, CAT, cars, resetRooms } from './rooms.js';
+import { buildRooms, DECKS, setScene, CAT, cars, resetRooms, updateCourt } from './rooms.js';
 import { liftK } from '../people.js';
 import { FLAG } from '../world.js';
 import { U, lerp } from '../core.js';
@@ -61,5 +61,5 @@ export default {
     ['Laying the keel and plating the hull', s => { resetMachinery(); resetRooms(); setScene(s); buildHull(s); }],
     ['Lighting the furnaces in six boiler rooms', s => boilerRooms(s)], ['Lowering in the engines and shafts', s => { engineRoom(s); turbine(s); shafts(s); }],
     ['Raising the funnels, masts and lifeboats', s => buildSuper(s)], ['Furnishing the saloons and cabins', s => buildRooms(s)]],
-  update(t) { updateMachinery(t); for (const c of cars) c.m.position.y = lerp(c.y0, c.y1, liftK(t, c.ph, c.T)); const v = U.uCut.value > 5.2; for (const m of starboard) m.visible = v; }
+  update(t) { updateMachinery(t); updateCourt(t); for (const c of cars) c.m.position.y = lerp(c.y0, c.y1, liftK(t, c.ph, c.T)); const v = U.uCut.value > 5.2; for (const m of starboard) m.visible = v; }
 };

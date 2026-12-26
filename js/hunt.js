@@ -32,7 +32,7 @@ function paint() {
 function got(x) { if (!x || x.got) return; x.got = true; const all = total() === list.length; if (all) { took = (performance.now() - t0) / 1000; try { const f = JSON.parse(localStorage.getItem('found') || '{}'); f[id] = Math.min(f[id] ?? 1e9, Math.round(took)); localStorage.setItem('found', JSON.stringify(f)); } catch { } app.done(); } chime(all ? [523, 659, 784, 1047] : undefined); paint(); }
 export function clicked(p) { if (open) got(list.find(x => !x.got && (x.kind === 'who' ? x.p === p : x.kind === 'role' && !p.name && app.role(p) === x.name && p.note === x.note))); if (open) got(list.find(x => !x.got && x.kind === 'room' && x.name === p.where)); }
 // someone on the list who stands right where the click landed, even if a neighbour is a little closer
-export const at = pt => open && list.find(x => { if (x.got || !x.p) return false; const q = app.pos(x.p); return Math.hypot(q.x - pt.x, q.z - pt.z) < 1.15 && Math.abs(q.y + .9 * x.p.scale - pt.y) < 1.3; })?.p;
+export const at = pt => open && list.find(x => { if (x.got || !x.p) return false; const q = app.target(x.p); return q && Math.hypot(q.x - pt.x, q.z - pt.z) < 1.15 && Math.abs(q.y - pt.y) < 1.3; })?.p;
 export function clickedRoom(r) { if (open) got(list.find(x => !x.got && x.kind === 'room' && x.name === r.name)); }
 export function start(a) { app = a; }
 export function show(v = !open) { open = v; $('hunt').hidden = !v; $('bhunt').setAttribute('aria-expanded', v); if (v) { if (!list.length) again(); else paint(); } }

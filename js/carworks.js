@@ -1,4 +1,5 @@
 // "Falk Motor Works", an invented car factory: a car starts as a roll of steel on the left and drives out on the right.
+import { armRow, linkArms } from './assembly.js';
 import { studio, room, cave, shaft, B, V, G, A, P, X, Mv, one1, D, T, M, H, PI, WD, WD2, DK, seq, rr, pick, lerp, moving, put, one, matKit, SOIL, wins } from './studio.js';
 import { keep, truss, ride, belt, spin, track } from './parts.js'; import './river.js'; import './volcano.js'; // props
 import './roles2.js';
@@ -7,7 +8,7 @@ const wheels = (b, y = .34) => { for (const x of [-1.25, 1.25]) for (const z of 
 // a car at every stage: 1 floor, 2 body shell, 3 painted, 4 with glass and wheels
 const car = (st, c = '#fff', o = {}) => b => { const k = st < 3 ? { col: '#a8b2b8', ...ME } : { col: c, metal: .4 }, q = { metal: k.metal, ...(o.tint && st > 2 ? T : {}) }; b.box(3.7, .16, 1.56, 0, .3, 0, '#8a949a', ME); if (st < 2) { for (const x of [-1.2, .2, 1.3]) b.box(.2, .3, 1.5, x, .4, 0, '#a8b2b8', ME); return; } b.box(3.8, .46, 1.6, 0, .42, 0, k.col, q); b.box(1.2, .14, 1.5, 1.24, .86, 0, k.col, q); b.box(.7, .16, 1.5, -1.5, .86, 0, k.col, q); b.box(1.7, .08, 1.36, -.24, 1.42, 0, k.col, q); for (const z of [-.66, .66]) { b.bar([.62, .9, z], [.4, 1.44, z], .05, k.col, q); b.bar([-1.14, .9, z], [-.96, 1.44, z], .05, k.col, q); b.box(.07, .54, .06, -.2, .9, z, k.col, q); } if (st > 3) { b.box(1.62, .44, 1.3, -.26, .96, 0, '#a8d0dc', { metal: .3 }); wheels(b); for (const z of [-.56, .56]) { b.cyl(.13, .13, .05, 1.91, .72, z, '#fff6d8', { rz: H, mid: 1, seg: 9, glow: .8 }); b.box(.05, .12, .24, -1.91, .66, z, '#e83a3a', { glow: .5 }); } b.box(.06, .1, .8, 1.92, .5, 0, '#23272c'); } };
 D('cfCar', car(4, '#fff', { tint: 1 }), { lod: 0 });
-D('cfRob', b => { b.cyl(.5, .6, .5, 0, 0, 0, DK, { seg: 12 }); b.cyl(.4, .46, .5, 0, .5, 0, OR, { seg: 12 }); b.bar([0, .9, 0], [-.4, 2.3, 0], .24, OR, { seg: 8 }); b.sph(.3, -.4, 2.3, 0, DK, { seg: 9 }); b.bar([-.4, 2.3, 0], [.9, 2.7, 0], .18, OR, { seg: 8 }); b.sph(.2, .9, 2.7, 0, DK, { seg: 8 }); b.bar([.9, 2.7, 0], [1.3, 2.0, 0], .1, '#c9d2d6', ME); b.sph(.09, 1.34, 1.9, 0, '#bfe8ff', { glow: 3, seg: 6 }); }, { lod: 0 });
+D('cfRob', b => { b.cyl(.5, .6, .5, 0, 0, 0, DK, { seg: 12 }); b.cyl(.4, .46, .5, 0, .5, 0, OR, { seg: 12 }); }, { lod: 0 });
 D('cfPress', b => { for (const x of [-2, 2]) for (const z of [-1.4, 1.4]) b.box(.6, 6.6, .6, x, 0, z, '#3a7a6a'); b.box(5, 1.8, 3.6, 0, 6, 0, '#3a7a6a'); b.box(4.6, 1, 3.2, 0, 0, 0, '#2f6256'); b.box(3, .3, 2.2, 0, 1, 0, '#8a949a', ME); for (const e of [-1, 1]) b.cyl(.5, .5, 1, e * 1.2, 7.8, 0, '#c9d2d6', { ...ME, seg: 14 }); b.box(.8, .5, .1, 0, 6.7, 1.84, '#f1ede2'); }, { lod: 0 });
 D('cfCoil', b => { b.cyl(1.1, 1.1, 1.6, 0, 1.1, 0, '#b8c2c8', { metal: .8, rx: H, mid: 1, seg: 24 }); b.cyl(.44, .44, 1.62, 0, 1.1, 0, DK, { rx: H, mid: 1, seg: 14 }); b.tor(.8, .02, 0, 1.1, .81, '#7a858b', { seg: 22, ts: 3 }); b.box(1.4, .2, 1.4, 0, 0, 0, WD); });
 D('cfEng', b => { b.box(.8, .6, .6, 0, .3, 0, '#8a949a', ME); b.box(.7, .2, .5, 0, .9, 0, '#d8262a'); seq(4, i => b.cyl(.05, .05, .3, -.26 + i * .17, .5, .36, '#c9d2d6', { ...ME, rx: .6 })); b.cyl(.2, .2, .1, .46, .5, 0, DK, { rz: H, mid: 1, seg: 10 }); });
@@ -20,14 +21,23 @@ function halls(a) {
   const slam = (x, i) => { const m = one(a.s, b => { b.box(3.4, 1.4, 2.6, 0, 0, 0, '#2f6256'); b.box(3, .3, 2.2, 0, -.3, 0, '#8a949a', ME); for (const e of [-1, 1]) b.cyl(.26, .26, 3, e * 1.2, 1.4, 0, '#c9d2d6', { ...ME, seg: 10 }); }, { mat: matKit }); m.frustumCulled = false; moving.push(t => { const u = ((t * .4 + i * .33) % 1 + 1) % 1; m.position.set(x, Y0 + 1.7 + (u < .12 ? 1 - u / .12 : u < .22 ? 0 : Math.min(1, (u - .22) / .4)) * 2.2, -4.4); }); };
   hall('Press shop', -76, -50, 8.2, 'steel', [V(['cfCoil'], -8, 3, { x: [.4, 8] }), V(['cfCoil', 'cfCoil'], -3, 2.6, { x: [.4, 5.4] }), A('cfPress', 9.6, -4.4), A('cfPress', 15.6, -4.4), A('cfPress', 21.6, -4.4), B(['switchgear', 'rack', 'gauge'], 4), P('cfwor', 6, ['work', 'look', 'carry'], ['Bang. A roof. Bang. A roof. Bang. Lunch.', 'Rolls of steel in. Doors out. Ears closed.', 'Checks every bonnet with a glove and one eye shut.', ''], { z: [-1.4, -.4], must: 5 })], 'Two thousand tonnes, eleven times a minute.'); [-66.4, -60.4, -54.4].forEach(slam);
   belt(a, [b => b.box(2, .06, 1.4, 0, 0, 0, '#c9d2d6', ME), b => { b.box(1.8, .2, 1.3, 0, 0, 0, '#c9d2d6', ME); b.box(.8, .3, 1, 0, .2, 0, '#c9d2d6', ME); }], -68.4, -50.6, Y0 + 1.36, -4.4, { gap: 6, v: 2.4, step: 6, table: 0 });
-  hall('Welding robots', -49, -21, 8.2, 'conc', [V(['cfRob'], -6.6, 3.4, {}), V(['cfRob'], -2, 3.4, { ry: PI }), G(['cHoist', 'cLampI'], -4, 5), X((b, r) => { for (const x of [-48, -35, -22]) for (const z of [-9, -.4]) b.box(.06, 1.2, .06, x, r.y, z, '#e6b81f'); b.box(27, .08, .06, -35, r.y + 1.2, -.36, '#e6b81f'); }), P(['cfwel', 'cfeng'], 4, ['look', 'work'], ['122 robots. They all have names. She has written them on.', 'Robot 47 waves. It is not supposed to.', ''], { z: [-.24, -.1], must: 4, tool: ['clipboard', ''] })], 'Four thousand sparks for every car.');
+  const bases=[];
+  hall('Welding robots', -49, -21, 8.2, 'conc', [armRow(bases, 'cfRob', -6.6, 3.4, .9), armRow(bases, 'cfRob', -2, 3.4, .9), G(['cHoist', 'cLampI'], -4, 5), X((b, r) => { for (const x of [-48, -35, -22]) for (const z of [-9, -.4]) b.box(.06, 1.2, .06, x, r.y, z, '#e6b81f'); b.box(27, .08, .06, -35, r.y + 1.2, -.36, '#e6b81f'); }), P(['cfwel', 'cfeng'], 4, ['look', 'work'], ['122 robots. They all have names. She has written them on.', 'Robot 47 waves. It is not supposed to.', ''], { z: [-.24, -.1], must: 4, tool: ['clipboard', ''] })], 'Four thousand sparks for every car.');
   hall('Paint shop', -20, 5, 8.2, 'tile', [X((b, r) => { b.box(24, .12, 6, -7.5, r.y + 4.6, -4.2, '#d8eaf0', { glow: .3 }); seq(5, i => { const x = -18 + i * 5.2; b.box(.2, 4.6, 6, x, r.y, -4.2, '#c9dce2'); b.box(.3, 1, .3, x + 2.4, r.y + 3, -6.6, '#8a949a'); b.cyl(0, .8, 1.6, x + 2.4, r.y + 1.4, -5.6, CC[i], { rx: 1.2, mid: 1, seg: 9, glow: .3 }); }); }), B(['cfTyre', 'fDrums', 'shelves', 'fDrums'], 3, { tint: null }), P('cfpai', 5, ['work', 'work', 'look'], ['Red, red, red, yellow. Somebody was brave.', 'Dressed like a snowman. Not one hair may fall.', 'Name of this blue: “Tuesday”.', ''], { z: [-1.2, -.5], must: 4 })], 'No dust, no hair, no birthday glitter.');
   hall('Assembly line', 6, 58, 8.2, 'white', [G(['cLampI'], -6, 4), G(['cLampI'], -1.4, 4), V(['cfSeat', 'cfTyre', 'cfEng', 'cfSeat', 'fTrolleyT'], -7.6, 2, { tint: CC }), V(['fTrolleyT', null, 'cfTyre', null], -1.0, 3.4), B(['shelves', 'fShelfBox', 'rack', 'wScreen'], 3), P('cfwor', 16, ['work', 'work', 'work', 'carry', 'haul'], ['Fits the left door. Has fitted 91,000 left doors.', 'Fits the right door. They have never met.', 'Four wheels, twenty nuts, 58 seconds.', 'Puts the horn in. Tests the horn. Loves the job.', 'Plays the radio. It is the car’s radio.', 'The engine marries the body here. They call it “the wedding”.', 'Found his sandwich. In the glove box of car 212. It is in Norway.', ''], { z: [-5.4, -5], yaw: 0, must: 9, tool: ['wrench', '', 'load'] }), P('cfwor', 12, ['work', 'work', 'look'], ['Checks the checker.', 'Smells the new car. All day. Every day.', ''], { z: [-1.9, -1.6], yaw: PI, must: 6 })], 'Every 58 seconds, another car.');
-  hall('Final inspection', 59, 76, 8.2, 'white', [X((b, r) => { seq(5, i => { b.box(.14, 4.4, 5, 61 + i * 3.2, r.y + .1, -4.6, '#fffdf2', { glow: .12 }); b.box(.3, .2, 5, 61 + i * 3.2, r.y + 4.4, -4.6, '#fff6da', { glow: 2 }); }); }), P(['cfeng', 'cfdri', 'cfcus'], 6, ['look', 'work', 'wave'], ['Finds a scratch of half a millimetre. Is very happy and very strict.', 'Horn, lights, wipers, mirror, smile.', 'Collects the first car of his life. Is crying. So is the salesman.', ''], { z: [-1.8, -.4], must: 5, tool: ['clipboard', '', 'lamp'] })], 'Under forty lamps, there are no secrets.');
+  hall('Final inspection', 59, 76, 8.2, 'white', [X((b, r) => { seq(5, i => { for(const z of [-7,-2.16]) b.box(.14,4.4,.16,61+i*3.2,r.y+.1,z,'#fffdf2',{glow:.35}); b.box(.3, .2, 5, 61 + i * 3.2, r.y + 4.4, -4.6, '#fff6da', { glow: 2 }); }); }), P(['cfeng', 'cfdri', 'cfcus'], 6, ['look', 'work', 'wave'], ['Finds a scratch of half a millimetre. Is very happy and very strict.', 'Horn, lights, wipers, mirror, smile.', 'Collects the first car of his life. Is crying. So is the salesman.', ''], { z: [-1.8, -.4], must: 5, tool: ['clipboard', '', 'lamp'] })], 'Under forty lamps, there are no secrets.');
   // the moving line: the same car at every stage
-  belt(a, [car(2)], -48, -21.4, Y0 + .9, -4.3, { gap: 6.8, v: .9, table: 0 }); belt(a, CC.slice(0, 5).map(c => car(3, c)), -19.6, 4.6, Y0 + .9, -4.2, { gap: 5.2, v: .9, table: 0 }); belt(a, CC.map((c, i) => (b, k) => car(4, c)(b)), 6.6, 75.6, Y0 + .3, -3.5, { gap: 6, v: .9, table: 0 });
-  a.build(b => { b.box(152, .3, 2.4, 0, Y0, -4.2, '#5a646a'); b.box(152, .06, .14, 0, Y0 + .3, -3, '#e6b81f'); b.box(152, .06, .14, 0, Y0 + .3, -5.4, '#e6b81f'); seq(24, i => { const x = -49 + i * 1.18; }); });
-  seq(16, i => { const m = one(a.s, b => seq(5, k => b.sph(.05, Math.cos(k * 1.3) * .24, Math.sin(k * 1.3) * .24, 0, '#ffe9a0', { glow: 4, seg: 4 })), { mat: matKit }); m.frustumCulled = false; moving.push(t => { const q = Math.sin(t * 9 + i * 2.7) > .3; m.visible = q; m.position.set(-46.8 + (i % 8) * 3.4, Y0 + 2 + (i % 3) * .2, i < 8 ? -5.3 : -3.2); m.rotation.z = t * 20; }); });
+  const shells=belt(a, [car(2)], -48, -21.4, Y0 + .9, -4.3, { gap: 6.8, v: .9, table: 0 }); belt(a, CC.slice(0, 5).map(c => car(3, c)), -19.6, 4.6, Y0 + .9, -4.2, { gap: 5.2, v: .9, table: 0 }); belt(a, CC.map((c, i) => (b, k) => car(4, c)(b)), 6.6, 75.6, Y0 + .3, -4.2, { gap: 6, v: .9, table: 0 });
+  a.build(b => { b.box(152, .3, 2.4, 0, Y0, -4.2, '#5a646a'); b.box(152, .06, .14, 0, Y0 + .3, -3, '#e6b81f'); b.box(152, .06, .14, 0, Y0 + .3, -5.4, '#e6b81f'); // The bare shells ride higher than the finished cars.
+    for (const z of [-4.84, -3.64]) {
+      b.box(53.8,.22,.19,-21.9,Y0+.76,z,'#4d585f');
+      seq(45,i=>{
+        const x=-48.2+i*1.19;
+        b.box(.14,.46,.17,x,Y0+.3,z,'#657783');
+        b.rod(.11,.34,x,Y0+1.09,z,'z','#879599',{seg:8,metal:.6});
+      });
+    } });
+  linkArms(a.s, bases, shells, -48, -21.4, true);
 }
 function above(a) {
   a.group('Upstairs'); const o = { z0: -12, z1: 6 }, u = (n, x0, x1, look, items, note) => room(n, x0, x1, Y1, 5.6, look, items, { ...o, note });
@@ -35,7 +45,32 @@ function above(a) {
   u('Wind tunnel', -46, -16, 'steel', [A('cfCar', 15, -4.4, { y: .5, tint: '#e8b03a' }), X((b, r) => { b.cyl(2.6, 2.6, 1, -43.6, r.y + 2.8, -4.4, '#5a666c', { rz: H, mid: 1, seg: 26 }); b.box(3.4, .4, 2.4, -31, r.y, -4.4, '#8a949a'); seq(7, i => { let p = null; seq(14, k => { const x = -42 + k * 1.8, d = Math.max(0, 1 - Math.abs(x + 31) / 4), v = [x, r.y + 1 + i * .34 + d * (1.9 - i * .24), -4.4 + (i % 2) * .4]; if (p) b.bar(p, v, .025, '#f4fbff', { glow: .9, seg: 3 }); p = v; }); }); }), one1('cfeng', 6, -1.4, 'look', 'Holds a string. It is the most honest instrument in the building.', { yaw: PI }), one1('cfeng', 24, -1.4, 'idle', 'Lost his wig here in 1998. The wig had very good values.'), one1('cfdes', 20, -1.6, 'look', 'The car whistles. In B flat. She likes it.', { yaw: PI })], '240 km/h, without moving a metre.');
   const f = spin(a, (m, t) => { m.rotation.x = t * 6; }, b => { seq(7, i => b.box(.12, 2.3, .6, 0, .2, 0, '#c9d2d6', { rx: i * .898, order: 'XYZ' })); b.sph(.4, 0, 0, 0, '#d8262a'); }, { at: [-43, Y1 + 2.84, -4.4], mat: matKit });
   u('Crash test', -14, 16, 'conc', [X((b, r) => { b.box(1.6, 3.4, 4.4, 14, r.y, -4.4, '#e6b81f'); seq(5, i => b.box(1.64, 3.4, .4, 14, r.y, -6.2 + i * .9, i % 2 ? '#e6b81f' : DK)); for (const x of [-10, 2]) b.box(.2, 1.4, .2, x, r.y, -7.4, '#6a7278'); b.box(26, .06, .2, 0, r.y + .02, -4.4, '#e6b81f'); }), V(['tvcam'], -8, 7), ...[0, 1, 2, 3, 4].map(i => one1('cfdum', 3 + i * 1.1, -8.8, 'sit', ['Crash-test dummy. Eleven crashes. Never complains.', 'Would like to see the sea.', 'Off sick. Head in the workshop.', 'New. Has seen the wall. Is thinking about it.', ''][i], { yaw: 0 })), P('cfeng', 4, ['look', 'type', 'work'], ['Three, two, one, and a very expensive noise.', 'Watches it again. Slower. Again. Slower.', ''], { z: [-1.4, -.4], must: 4, tool: ['clipboard', 'headset'] })], 'The only room where a dent is a success.');
-  { const m = one(a.s, car(4, '#3a8ac8'), { mat: matKit }); m.frustumCulled = false; moving.push(t => { const u = (t * .12) % 1; m.position.set(u < .2 ? lerp(-12, 11.4, (u / .2) ** 2) : u < .6 ? 11.4 : lerp(11.4, -12, Math.min(1, (u - .6) / .3)), Y1 + .1, -4.4); m.scale.x = u > .2 && u < .75 ? .84 : 1; }); }
+  {
+    const m = one(a.s, car(4, '#3a8ac8'), {mat:matKit});
+    const pos = m.geometry.attributes.position, intact = pos.array.slice();
+    m.frustumCulled = false;
+    let last = 0;
+    moving.push(t => {
+      const q = t%10, impact = Math.min(1,Math.max(0,(q-2.65)/.14));
+      const ease = u => u*u*(3-2*u);
+      const retreat = ease(Math.min(1,Math.max(0,(q-5)/3.2)));
+      const repair = ease(Math.min(1,Math.max(0,(q-8.2)/1.2)));
+      const crush = .55*impact*(2-impact)*(1-repair);
+      // The bumper stops on the barrier at x=13.18. Compress only the
+      // front section and let the sled recoil before it is drawn back.
+      const recoil = Math.min(1,Math.max(0,(q-2.79)/.5));
+      const x = q<2.65 ? lerp(-12,11.23,(q/2.65)**2) : lerp(11.23+crush-.3*ease(recoil),-12,retreat);
+      m.position.set(x,Y1+.1,-4.4);
+      if (crush===last) return;
+      last=crush;
+      for(let i=0;i<pos.count;i++) {
+        const u=Math.max(0,(intact[i*3]-.7)/1.25);
+        pos.setX(i,intact[i*3]-crush*u);
+        pos.setY(i,intact[i*3+1]+(intact[i*3+1]>.8 ? .39*crush*Math.sin(Math.PI*u) : 0));
+      }
+      pos.needsUpdate=true;
+    });
+  }
   u('Canteen', 18, 46, 'cream', [B(['serving', 'coffeebar', 'serving', 'cooler'], 3.4), V(['messtable'], -5, 3.8), V(['messtable'], -2, 3.8), P(['cfwor', 'cfwor', 'cfeng', 'cfdes'], 18, 'eat', ['Sausage day. Production falls by four cars.', 'The left-door man. Sits on the left.', 'The right-door man. Two tables away. Nobody has told them.', 'Draws a wheel in the mashed potato.', ''], { z: [-5.8, -1.2], yaw: PI, must: 10 }), one1('gcoo', 4, -10, 'work', 'Makes 3,000 sausages a day. Also on a line.')], 'The factory also makes its own sausages. Really.');
   u('Showroom', 48, 76, 'velvet', [X((b, r) => { for (const x of [55, 63, 71]) { b.cyl(2.6, 2.7, .3, x, r.y, -4.6, '#e8e4da', { seg: 28 }); b.cyl(2.62, 2.62, .05, x, r.y + .26, -4.6, '#d8a84a', { ...ME, seg: 28 }); } }), ...[0, 1, 2].map(i => A('cfCar', 7 + i * 8, -4.6, { y: .34, ry: .5 + i, tint: CC[i * 2] })), G(['cChandG'], -4, 7), P(['cfcus', 'cfcus', 'gkid', 'cfdes'], 9, ['look', 'idle', 'wave', 'walk'], ['Kicks the tyre. Nods. Knows nothing about tyres.', '“How many cup holders?” The answer decides.', 'Sits in every car. Steers. Makes the noises.', 'Bought the blue. Wants the red. Tells nobody.', ''], { z: [-1.6, -.4], must: 7 })], 'Kick a tyre, nod wisely.');
 }

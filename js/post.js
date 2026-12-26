@@ -13,9 +13,9 @@ export class Post {
     this.b = [0, 1, 2].map(() => [new THREE.WebGLRenderTarget(4, 4, hf), new THREE.WebGLRenderTarget(4, 4, hf)]);
     const V = v => ({ value: v }), mat = (uniforms, fragmentShader) => new THREE.ShaderMaterial({ uniforms, vertexShader: VS, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
     const D = `uniform sampler2D tD;uniform float n,f;float lin(vec2 u){float z=texture2D(tD,u).r*2.-1.;return 2.*n*f/(f+n-z*(f-n));}`;
-    this.mAO = mat({ tD: V(this.main.depthTexture), n: V(1), f: V(1000), pk: V(new THREE.Vector2()), px: V(new THREE.Vector2()), rad: V(1) }, `${D}
-      varying vec2 u;uniform vec2 pk,px;uniform float rad;
-      vec3 P(vec2 q){float z=lin(q);return vec3((q*2.-1.)*pk*z,-z);}
+    this.mAO = mat({ tD: V(this.main.depthTexture), n: V(1), f: V(1000), pk: V(new THREE.Vector2()), shift: V(new THREE.Vector2()), px: V(new THREE.Vector2()), rad: V(1) }, `${D}
+      varying vec2 u;uniform vec2 pk,px,shift;uniform float rad;
+      vec3 P(vec2 q){float z=lin(q);return vec3((q*2.-1.+shift)*pk*z,-z);}
       vec3 pack(float v){vec3 e=fract(v*vec3(1.,255.,65025.));e-=e.yzz*vec3(1./255.,1./255.,0.);return e;}
       void main(){vec3 p=P(u);float d=-p.z;if(d>f*.9){gl_FragColor=vec4(1.,pack(.9999));return;}
         vec3 a=P(u+vec2(px.x,0.))-p,a2=p-P(u-vec2(px.x,0.)),b=P(u+vec2(0.,px.y))-p,b2=p-P(u-vec2(0.,px.y));
@@ -41,20 +41,42 @@ export class Post {
         c=mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c));
         c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;gl_FragColor=vec4(c,1.);}`);
   }
+  dispose() {
+    this.quad.geometry.dispose();
+    for (const mat of [this.mAO, this.mBlur, this.mBright, this.mG, this.mOut]) mat.dispose();
+    for (const target of [this.main, this.ao, this.ao2, ...this.b.flat()]) target.dispose();
+  }
   size(w, h) { this.w = w; this.h = h; this.main.setSize(w, h); const aw = Math.ceil(w * this.q.aoScale), ah = Math.ceil(h * this.q.aoScale); this.aw = aw; this.ah = ah; this.ao.setSize(aw, ah); this.ao2.setSize(aw, ah); this.b.forEach((p, i) => p.forEach(t => t.setSize(Math.max(2, w >> (i + 2)), Math.max(2, h >> (i + 2))))); }
   pass(m, to) { this.quad.material = m; this.r.setRenderTarget(to); this.r.render(this.scene, this.cam); }
   render(scene, cam) {
     const r = this.r, { w, h } = this; r.setRenderTarget(this.main); r.clear(); r.render(scene, cam);
-    const pk = [Math.tan(cam.fov * Math.PI / 360) * cam.aspect, Math.tan(cam.fov * Math.PI / 360)];
-    const a = this.mAO.uniforms; a.n.value = cam.near; a.f.value = cam.far; a.pk.value.set(...pk); a.px.value.set(1 / this.aw, 1 / this.ah); a.rad.value = 1.25; this.pass(this.mAO, this.ao);
+    const m = cam.projectionMatrix.elements;
+    const a = this.mAO.uniforms; a.n.value = cam.near; a.f.value = cam.far; a.pk.value.set(1 / m[0], 1 / m[5]); a.shift.value.set(m[8], m[9]); a.px.value.set(1 / this.aw, 1 / this.ah); a.rad.value = 1.25; this.pass(this.mAO, this.ao);
     this.mBlur.uniforms.t.value = this.ao.texture; this.mBlur.uniforms.px.value.set(1 / this.aw, 1 / this.ah); this.pass(this.mBlur, this.ao2);
     let src = this.main.texture; this.b.forEach((p, i) => { const bw = w >> (i + 2), bh = h >> (i + 2); if (!i) { this.mBright.uniforms.t.value = src; this.pass(this.mBright, p[1]); src = p[1].texture; } this.mG.uniforms.t.value = src; this.mG.uniforms.d.value.set(1 / bw, 0); if (i) { this.pass(this.mG, p[1]); this.mG.uniforms.t.value = p[1].texture; this.mG.uniforms.d.value.set(0, 1 / bh); this.pass(this.mG, p[0]); } else { this.pass(this.mG, p[0]); this.mG.uniforms.t.value = p[0].texture; this.mG.uniforms.d.value.set(0, 1 / bh); this.pass(this.mG, p[1]); this.mG.uniforms.t.value = p[1].texture; this.mG.uniforms.d.value.set(1 / bw, 0); this.pass(this.mG, p[0]); } src = p[0].texture; });
     const o = this.mOut.uniforms; o.px.value.set(1 / w, 1 / h); o.n.value = cam.near; o.f.value = cam.far; this.pass(this.mOut, null);
   }
   // world point under a pointer position (0..1, origin top left), or null for sky
   point(x, y, cam) {
-    const b = new Uint8Array(4); this.r.readRenderTargetPixels(this.ao, Math.min(this.aw - 1, x * this.aw | 0), Math.min(this.ah - 1, (1 - y) * this.ah | 0), 1, 1, b);
-    const d = (b[1] / 255 + b[2] / 65025 + b[3] / 16581375) * cam.far; if (d > cam.far * .89) return null;
-    const th = Math.tan(cam.fov * Math.PI / 360); return new THREE.Vector3((x * 2 - 1) * th * cam.aspect * d, (1 - y * 2) * th * d, -d).applyMatrix4(cam.matrixWorld);
+    const px = Math.max(0, Math.min(this.aw - 1, Math.floor(x * this.aw)));
+    const py = Math.max(0, Math.min(this.ah - 1, Math.floor((1 - y) * this.ah)));
+    const inner = px > 0 && py > 0 && px < this.aw - 1 && py < this.ah - 1;
+    const size = inner ? 3 : 1, pad = inner ? 1 : 0;
+    const b = new Uint8Array(size * size * 4);
+    this.r.readRenderTargetPixels(this.ao, px - pad, py - pad, size, size, b);
+    const depth = i => (b[i + 1] / 255 + b[i + 2] / 65025 + b[i + 3] / 16581375) * cam.far;
+    let d = depth(inner ? 16 : 0);
+    // A one-pixel railing or gap can cover the centre of a face. Correct isolated
+    // outliers only when a majority of neighbours agree on the same solid surface.
+    if (inner) {
+      const around = [0,4,8,12,20,24,28,32].map(depth).sort((a,b) => a - b);
+      const mid = (around[3] + around[4]) / 2;
+      if (mid < cam.far * .89 && Math.abs(mid - d) > .65 &&
+          around.filter(z => Math.abs(z - mid) < .24).length >= 5) d = mid;
+    }
+    if (d > cam.far * .89) return null;
+    // Depth is measured along the camera axis. The off-centre view leaves room for the controls.
+    const ray = new THREE.Vector3(x * 2 - 1, 1 - y * 2, .5).applyMatrix4(cam.projectionMatrixInverse);
+    return ray.multiplyScalar(-d / ray.z).applyMatrix4(cam.matrixWorld);
   }
 }

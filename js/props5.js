@@ -1,7 +1,7 @@
 // Animals, gardens and everyday clutter: small things any outdoor place can use.
-import { def } from './kit.js';
+import { def, timber } from './kit.js';
 import { crown, trunk } from './props3.js';
-export const PI = Math.PI, H = PI / 2, T = { tint: 1 }, M = { metal: .7 }, WD = '#8a6538', WD2 = '#6d4f2e', DK = '#23272c', seq = (n, f) => { for (let i = 0; i < n; i++) f(i); };
+export const PI = Math.PI, H = PI / 2, T = { tint: 1 }, M = { metal: .7 }, WD = timber('#8a6538'), WD2 = timber('#6d4f2e'), DK = '#23272c', seq = (n, f) => { for (let i = 0; i < n; i++) f(i); };
 export const D = (n, f, o = {}) => def(n, f, { lod: 170, ...o });
 const legs = (b, x, z, h, r, c) => { for (const a of [-x, x]) for (const q of [-z, z]) b.cyl(r, r * .8, h, a, 0, q, c, { seg: 5 }); };
 D('zCat', b => { b.sph(.1, 0, .2, 0, '#fff', { ...T, sx: 1.7, seg: 7 }); legs(b, .11, .04, .17, .022, '#e0dcd2'); b.sph(.07, .19, .3, 0, '#fff', { ...T, seg: 7 }); for (const z of [-.04, .04]) { b.cyl(0, .025, .06, .19, .35, z, '#fff', { ...T, seg: 4 }); b.sph(.011, .25, .31, z * .7, '#4a8a3a', { seg: 4 }); } b.bar([-.16, .22, 0], [-.27, .34, .03], .018, '#fff', { ...T, seg: 4 }); b.bar([-.27, .34, .03], [-.25, .46, .05], .016, '#fff', { ...T, seg: 4 }); });

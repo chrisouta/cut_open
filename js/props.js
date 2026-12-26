@@ -1,9 +1,9 @@
 // The prop shop: everything small enough to be carried, sat on, cooked in, or shovelled.
 // Convention: origin on the floor, front faces +z.
 import { Color } from 'three';
-import { def } from './kit.js';
+import { def, timber } from './kit.js';
 
-export const C = { wood: '#7a4e2c', oak: '#96683c', mahog: '#5d2c1b', dark: '#33231a', white: '#ece7da', linen: '#f4f0e6',
+export const C = { wood: timber('#7a4e2c'), oak: timber('#96683c'), mahog: timber('#5d2c1b'), dark: '#33231a', white: '#ece7da', linen: '#f4f0e6',
   brass: '#cfa24a', iron: '#2f3336', steel: '#838b90', copper: '#c0713f', red: '#8f2b26', green: '#2f5d46', blue: '#2f4a6d',
   black: '#1c1d1f', buff: '#c98d45', rope: '#c2a878', canvas: '#d9d0ba', coal: '#141416', stone: '#cfc8ba', tealeaf: '#3c6b3a' };
 const M = { metal: 1 }, T = { tint: 1 };
@@ -93,8 +93,44 @@ def('column', b => { b.box(.36, .22, .36, 0, 0, 0, '#fff', T); b.cyl(.12, .13, 2
 def('post', b => { b.cyl(.07, .07, 2.55, 0, 0, 0, '#fff', T); b.cyl(.12, .12, .06, 0, 0, 0, '#fff', T); b.cyl(.08, .14, .1, 0, 2.42, 0, '#fff', { ...T, rx: PI }); });
 def('palm', b => { b.cyl(.22, .15, .36, 0, 0, 0, '#b8623a', { seg: 10 }); b.cyl(.03, .045, .7, 0, .35, 0, '#6b4a2a'); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .28 + (i % 3) * .09; b.box(.09, .02, .62, Math.sin(a) * r, 1.12 + (i % 3) * .16, Math.cos(a) * r, i % 2 ? '#4d7f3f' : '#38692f', { ry: a, rx: .35 + (i % 3) * .2, order: 'YXZ' }); } });
 def('ivy', b => { for (let i = 0; i < 16; i++) b.rock(.09, Math.sin(i * 7.1) * .4, .2 + i * .135, .03 + Math.sin(i * 3) * .02, i % 2 ? '#4c7a3a' : '#5c8f45'); b.box(.9, .02, .02, 0, .8, 0, C.white); b.box(.9, .02, .02, 0, 1.6, 0, C.white); }, { lod: 260 });
-def('piano', b => { b.box(1.45, .75, .5, 0, 0, 0, '#fff', T); b.box(1.45, .55, .3, 0, .75, -.1, '#fff', T); b.box(1.3, .04, .22, 0, .7, .32, '#fbf9f0'); for (let i = 0; i < 14; i++) b.box(.035, .02, .12, -.58 + i * .09, .74, .29, '#111'); b.box(.5, .3, .02, 0, .9, .08, '#fbf6e6', { rx: -.15 }); });
-def('grand', b => { b.box(1.5, .3, .8, 0, .68, .3, '#1a1310', { metal: .5 }); b.cyl(.75, .75, .3, 0, .68, -.3, '#1a1310', { seg: 16, metal: .5 }); b.box(1.3, .04, .22, 0, .84, .78, '#fbf9f0'); for (const [x, z] of [[-.6, .55], [.6, .55], [0, -.8]]) b.cyl(.05, .04, .68, x, 0, z, '#1a1310'); b.box(1.3, .04, 1.2, -.35, 1.35, -.25, '#1a1310', { rz: .9, metal: .5 }); b.box(.7, .45, .35, 0, 0, 1.3, C.mahog); });
+// A full keyboard, with the short keys set back from the lip of the case.
+function keyboard(b, y, z) {
+  const step = 1.30 / 52;
+  b.box(1.32, .032, .224, 0, y - .044, z, '#251e1a');
+  for (let i = 0; i < 52; i++) {
+    b.box(step - .001, .016, .22, (i - 25.5) * step, y - .016, z, '#f9f4e3');
+    if (i < 51 && ![1, 4].includes(i % 7))
+      b.box(.014, .022, .126, (i - 25) * step, y, z - .046, '#1b1716');
+  }
+  for (const sign of [-1, 1]) b.box(.06, .084, .23, sign * .687, y - .048, z, '#281e1a');
+  for (const x of [-.055, 0, .055]) b.box(.036, .015, .116, x, .065, z - .087, C.brass, M);
+}
+def('piano', b => {
+  b.box(1.45, .75, .5, 0, 0, 0, '#fff', T);
+  b.box(1.45, .55, .3, 0, .75, -.1, '#fff', T);
+  keyboard(b, .74, .32);
+  b.box(.54, .018, .075, 0, .885, .09, C.mahog);
+  for (const sign of [-1,1]) b.box(.247, .30, .012, sign * .125, .90, .087, '#fbf6e6', { rx: -.15, ry: sign * .06 });
+});
+def('grand', b => {
+  const finish = '#1a1310', lacquer = { metal: .4 };
+  b.box(1.5, .3, .8, 0, .68, .3, finish, lacquer);
+  b.cyl(.75, .75, .3, 0, .68, -.3, finish, { seg: 26, ...lacquer });
+  keyboard(b, .88, .78);
+  b.box(.056, .66, .053, 0, .08, .614, finish);
+  for (const [x, z] of [[-.6, .55], [.6, .55], [0, -.8]]) {
+    b.cyl(.062, .034, .64, x, .04, z, finish);
+    b.cyl(.045, .045, .045, x, 0, z, C.brass, M);
+  }
+  // Lid hinged on the bass side with a prop, a soundboard and three string sections.
+  b.box(1.22, .012, .94, 0, .981, -.015, C.oak);
+  for (let i = 0; i < 27; i++) b.box(.006, .006, .9, -.55 + i * .042, .995, -.015, C.brass, M);
+  for (let i = 0; i < 4; i++) b.box(.024, .022, .93, -.587 + i * .39, .994, -.014, C.brass, M);
+  b.box(1.3, .04, 1.2, -.292, 1.39, -.16, finish, { rz: .74, ...lacquer });
+  b.bar([.51,.99,.32], [.104,1.756,.32], .016, finish);
+  for (const x of [-.29,.29]) for (const z of [1.18,1.42]) b.box(.044, .4, .044, x, 0, z, C.mahog);
+  b.box(.7, .05, .35, 0, .4, 1.3, '#4e3428');
+});
 def('bookcase', b => { b.box(1.8, 2.2, .4, 0, 0, 0, C.mahog); b.box(1.9, .1, .46, 0, 2.2, 0, C.oak); const col = ['#7a2b25', '#2f4a6d', '#3d5b3a', '#8a6a2f', '#4a3426', '#6d3b52']; for (let s = 0; s < 5; s++) for (let i = 0; i < 12; i++) b.box(.12, .24 + ((i * 7 + s * 3) % 5) * .018, .1, -.76 + i * .138, .18 + s * .4, .18, col[(i * 5 + s * 2) % 6]); for (let s = 0; s < 6; s++) b.box(1.7, .03, .06, 0, .14 + s * .4, .19, C.oak); });
 def('bar', b => { b.box(3, 1.05, .6, 0, 0, 0, C.mahog); b.box(3.1, .06, .72, 0, 1.05, 0, '#d9d2c4'); for (const x of [-1.1, -.37, .37, 1.1]) b.box(.6, .7, .02, x, .18, .31, C.oak); b.rod(.02, 3, 0, .18, .42, 'x', C.brass, M); for (let i = 0; i < 7; i++) b.cyl(.03, .04, .24, -1.3 + i * .22, 1.11, -.1, ['#2f5d46', '#8a4a1c', '#cfd8d8'][i % 3], { seg: 6 }); for (let i = 0; i < 5; i++) b.cyl(.04, .03, .1, .5 + i * .16, 1.11, .1, '#d6e6ea', { seg: 6 }); });
 def('bottles', b => { b.box(2.8, 1.5, .28, 0, .7, 0, C.mahog); for (let s = 0; s < 3; s++) { b.box(2.7, .03, .3, 0, .85 + s * .45, .03, C.oak); for (let i = 0; i < 16; i++) b.cyl(.025, .04, .26, -1.25 + i * .166, .88 + s * .45, .1, ['#2f5d46', '#8a4a1c', '#b9a24a', '#7a2b25', '#cfd8d8'][(i * 3 + s) % 5], { seg: 5 }); } });
@@ -207,10 +243,10 @@ def('stairs', b => { // 45-degree crew stair, rises 1 over 1 toward -x
   for (let i = 0; i < 8; i++) b.box(.14, .03, .8, .4375 - i * .125, .1 + i * .125, 0, '#fff', T); for (const z of [-.42, .42]) { b.bar([.5, 0, z], [-.5, 1, z], .03, C.iron); b.bar([.5, .34, z], [-.5, 1.34, z], .016, C.brass, M); } });
 def('pump', b => { b.box(1.2, .2, .8, 0, 0, 0, C.iron); b.cyl(.28, .28, .7, -.25, .2, 0, '#3f6b57', { seg: 10 }); b.cyl(.2, .2, .5, -.25, 1.0, 0, '#3f6b57', { seg: 10 }); b.cyl(.05, .05, .2, -.25, .85, 0, C.steel, M); b.sph(.24, .35, .5, 0, '#3f6b57'); b.rod(.09, .9, .35, .35, 0, 'z', C.copper, M); b.cyl(.06, .06, .7, .35, .6, 0, C.copper, M); b.tor(.14, .02, .35, 1.32, 0, C.red, { rx: PI / 2 }); });
 def('valve', b => { b.cyl(.03, .03, .35, 0, 0, 0, C.steel, M); b.tor(.15, .025, 0, .36, 0, C.red, { rx: PI / 2, seg: 10 }); b.box(.3, .025, .025, 0, .35, 0, C.red); b.box(.025, .025, .3, 0, .35, 0, C.red); }, { lod: 260 });
-def('gauge', b => { b.cyl(.14, .14, .06, 0, 0, 0, C.brass, { ...M, rx: PI / 2, mid: 1, seg: 12 }); b.cyl(.115, .115, .07, 0, 0, .002, '#faf6ea', { rx: PI / 2, mid: 1, seg: 12, glow: .3 }); b.box(.012, .09, .01, .02, 0, .04, '#111', { rz: -.6 }); }, { lod: 200, shadow: false });
+def('gauge', b => { b.cyl(.14, .14, .06, 0, 0, 0, C.brass, { ...M, rx: PI / 2, mid: 1, seg: 12 }); b.cyl(.115, .115, .07, 0, 0, .002, '#faf6ea', { rx: PI / 2, mid: 1, seg: 12, glow: .3 }); for (let i = -4; i <= 4; i++) { const a = i * .49; b.box(.006, .016, .004, Math.sin(a) * .094, Math.cos(a) * .094 - .008, .04, i > 2 ? C.red : C.iron, { rz: -a }); } b.box(.011, .1, .005, 0, -.015, .045, '#171718', { joint: 1 }); b.rod(.013, .012, 0, 0, .046, 'z', C.copper, M); }, { lod: 200, shadow: false });
 def('tank', b => { b.cyl(.9, .9, 2.4, 0, .2, 0, '#fff', { ...T, seg: 14 }); b.sph(.9, 0, 2.6, 0, '#fff', { ...T, sy: .3, seg: 14 }); for (const y of [.5, 1.3, 2.1]) b.cyl(.92, .92, .05, 0, y, 0, C.iron, { seg: 14 }); b.cyl(1, 1, .2, 0, 0, 0, C.iron, { seg: 14 }); b.rod(.07, 1.2, .5, 2.9, 0, 'x', C.copper, M); });
 def('evap', b => { b.rod(.8, 2.8, 0, 1.1, 0, 'x', '#c8b27a', { seg: 14, metal: .5 }); for (const x of [-1.4, 1.4]) b.rod(.88, .1, x, 1.1, 0, 'x', C.brass, { ...M, seg: 14 }); for (const x of [-.9, .9]) b.box(.2, .5, 1.2, x, 0, 0, C.iron); b.cyl(.12, .12, .8, 0, 1.8, 0, C.copper, M); b.cyl(.12, .12, .5, -.7, 1.8, 0, C.copper, M); });
-def('switchgear', b => { b.box(3, 2.1, .1, 0, .15, 0, '#e6e4de'); b.box(3.1, .1, .3, 0, .05, 0, C.mahog); for (let i = 0; i < 8; i++) { b.cyl(.13, .13, .05, -1.3 + i * .37, 1.9, .07, C.brass, { ...M, rx: PI / 2, mid: 1, seg: 10 }); b.cyl(.1, .1, .06, -1.3 + i * .37, 1.9, .072, '#fbf7ea', { rx: PI / 2, mid: 1, seg: 10, glow: .4 }); for (const y of [.5, .9, 1.35]) { b.box(.05, .22, .07, -1.3 + i * .37, y, .08, C.copper, M); b.sph(.03, -1.3 + i * .37, y + .24, .12, '#111'); } } });
+def('switchgear', b => { b.box(3, 2.1, .1, 0, .15, 0, '#e6e4de'); b.box(3.1, .1, .3, 0, .05, 0, C.mahog); for (let i = 0; i < 8; i++) { b.cyl(.13, .13, .05, -1.3 + i * .37, 1.9, .07, C.brass, { ...M, rx: PI / 2, mid: 1, seg: 10 }); b.cyl(.1, .1, .06, -1.3 + i * .37, 1.9, .072, '#fbf7ea', { rx: PI / 2, mid: 1, seg: 10, glow: .4 }); b.box(.009, .079, .005, -1.3 + i * .37, 1.9, .106, C.iron, { joint: i + 1 }); b.rod(.012, .009, -1.3 + i * .37, 1.9, .108, 'z', C.red); for (const y of [.5, .9, 1.35]) { b.box(.05, .22, .07, -1.3 + i * .37, y, .08, C.copper, M); b.sph(.03, -1.3 + i * .37, y + .24, .12, '#111'); } } });
 def('workbench', b => { b.box(2.2, .08, .7, 0, .82, 0, C.oak); legs(b, 2.1, .6, .82, .1, C.wood); b.box(.3, .22, .2, -.7, .9, .1, C.iron, M); b.rod(.02, .3, -.7, 1, .28, 'z', C.steel, M); b.bar([.1, .92, .1], [.5, .92, -.1], .02, C.steel, M); b.box(.12, .08, .06, .55, .9, -.12, C.iron); b.box(2.1, .8, .04, 0, 1.2, -.33, C.wood); for (let i = 0; i < 7; i++) b.box(.04, .35, .03, -.85 + i * .28, 1.35, -.3, C.steel, { ...M, rz: .1 * (i % 3) }); });
 def('chainpile', b => { for (let i = 0; i < 34; i++) { const a = i * 2.4, r = .25 * Math.sqrt(i); b.tor(.2, .06, Math.cos(a) * r, .1 + Math.max(0, 1.1 - r * .7) * ((i * 37 % 10) / 10), Math.sin(a) * r, '#4a3a32', { rx: i * 1.3, ry: i * .7, seg: 7, ts: 4 }); } });
 def('net', b => { b.sph(.8, 0, .75, 0, '#b8a67c', { sy: .8, seg: 7 }); b.bar([0, 1.3, 0], [0, 2.1, 0], .03, C.rope); });

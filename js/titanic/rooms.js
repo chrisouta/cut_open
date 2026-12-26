@@ -1,8 +1,8 @@
 // Deck plans. Each room paints its walls, floor and light, brings in furniture, and puts people to work.
 import * as THREE from 'three';
-import { put, slab, one, B } from '../kit.js';
+import { put, slab, one, B, timber } from '../kit.js';
 import { C } from '../props.js';
-import { person, filling, settle } from '../people.js';
+import { person, filling, settle, posOf } from '../people.js';
 import { Y, BULK, hb, rnd, rr, pick, lerp, lightRoom, fireGlow, clamp } from './form.js';
 import { CASE, STAIR, STAIR2, LIFT } from './ship.js';
 
@@ -127,7 +127,7 @@ function tableSet(rm, x, z, size, roles, tint, chair = 'chair', o = {}) {
 // ---------- grand staircase ----------
 function grandStair(scene, x, yLow, yUp, grand) {
   // broad flight rises aft to a landing, then divides and returns to the deck above
-  const h = yUp - yLow, yl = yLow + h * .56, oak = '#9a6a3e', oakD = '#7a4e2c';
+  const h = yUp - yLow, yl = yLow + h * .56, oak = timber('#9a6a3e'), oakD = timber('#7a4e2c');
   one(scene, b => {
     const n = 9; for (let i = 0; i < n; i++) { const X = x + 3.2 - i * .38, y = yLow + (i + 1) * (yl - yLow) / (n + 1); b.box(.4, y - yLow, 3.6, X, yLow, 0, oakD); b.box(.42, .05, 3.7, X, y, 0, oak); b.box(.425, .02, 2.2, X, y + .05, 0, '#7a2430'); }
     b.box(1.5, .14, 8.0, x - .95, yl - .1, 0, oak); b.box(1.5, yl - yLow - .1, 3.6, x - .95, yLow, 0, oakD);
@@ -278,7 +278,7 @@ function dDeck() {
   cabinBlock('D', 60.1, 79.2, 'first', 3.2); corridors('D', 48.7, 79.2, 'first', 3); cabinBlock('D', 48.7, 52, 'first', 3.3); cabinBlock('D', 52, 60.1, 'first', 4, { noInner: 1 }); lifts('D');
   hall('D', 'First-class reception room', STAIR, 35.8, 46.1, 13, { solid: 1, wall: W.white, fl: F.carpetRed });
   r = R('D', 27, 35.7, -13.4, 13.4, 'First-class reception room', { floor: F.carpetRed, wall: W.white, light: GOLD, k: 1, lampAt: 'chandelier', sides: 'NSW' });
-  r.put('grand', 29.4, -1.4, .4); r.sit('musician', 'stool', 29.8, -.1, PI + .4, '#5d2c1b', { act: 'play', name: 'Theodore Brailey', note: 'Pianist in the ship’s band.', must: 1 }); r.p('musician', 31.2, 1.2, { act: 'fiddle', tool: 'violin', yaw: .2, name: 'Wallace Hartley', note: 'Bandmaster, leading the quintet in the reception room.', must: 1 }); r.p('musician', 32.4, .6, { act: 'fiddle', tool: 'violin', yaw: -.2 }); r.sit('musician', 'stool', 33.4, 1.2, -.4, '#5d2c1b', { act: 'play', tool: 'cello' }); r.sit('musician', 'stool', 28.4, 1.6, .5, '#5d2c1b', { act: 'play', tool: 'cello' });
+  r.put('grand', 29.4, -1.4, .4); r.p('musician', 29.906, -.203, { yaw: PI + .4, act: 'play', name: 'Theodore Brailey', note: 'Pianist in the ship’s band.', must: 1 }); r.p('musician', 31.2, 1.2, { act: 'fiddle', tool: 'violin', yaw: .2, name: 'Wallace Hartley', note: 'Bandmaster, leading the quintet in the reception room.', must: 1 }); r.p('musician', 32.4, .6, { act: 'fiddle', tool: 'violin', yaw: -.2 }); r.sit('musician', 'stool', 33.4, 1.2, -.4, '#5d2c1b', { act: 'play', tool: 'cello' }); r.sit('musician', 'stool', 28.4, 1.6, .5, '#5d2c1b', { act: 'play', tool: 'cello' });
   for (const [x, z] of [[27.8, -4], [35, -4], [27.8, 2.9], [35, 2.8]]) r.put('palm', x, z); for (const [x, z] of [[29.6, -5.4], [33.4, -5.8], [31, -9], [34, -9.6]]) { r.put('teatable', x, z, 0, '#f2ecd8'); for (const [dx, dz, a] of [[.85, 0, -H], [-.85, 0, H], [0, -.85, 0]]) { r.put('armchair', x + dx, z + dz, a, '#5f8a6a'); if (rnd() < .7) r.p(rnd() < .5 ? 'lady' : 'gent', x + dx, z + dz, { act: 'sit', yaw: a }); } } for (const x of [28.6, 31.4, 34.2]) for (const z of [-3.4, -7.4]) r.put('column', x, z, 0, '#f6f2e6'); r.p('lady', 34.4, 2.2, { yaw: -1.8 }); r.p('gent', 34.9, 1.4, { yaw: -1.6 });
   r = R('D', -5.9, 18.9, -13.6, 13.6, 'First-class dining saloon', { floor: F.lino, wall: W.white, light: GOLD, k: 1.02, lampAt: 'chandelier' });
   for (const x of [-3.6, 1.2, 6.4, 11.6, 16.6]) for (const z of [-6.4, -11, 3.15]) r.put('column', x, z, 0, '#f6f2e6');
@@ -307,7 +307,7 @@ function eDeck() {
 
 function fDeck() {
   cabinBlock('F', 107, 128, 'third', 2.6); cabinBlock('F', 85.6, 106.7, 'third', 2.7); corridors('F', 85.6, 106.7, 'third', 3);
-  let r = R('F', 76.0, 85.4, -5, 5, 'Squash racquet court', { floor: null, ceil: null, wall: [0, '#e9e4d4', '#e9e4d4'], light: [255, 246, 226], k: 1, lampAt: 'bulb' }); // upper half; the floor is on G deck
+  let r = R('F', 76.0, 85.4, -5, 5, 'Squash racquet court', { bare: true, floor: null, ceil: null, wall: [0, '#e9e4d4', '#e9e4d4'], light: [255, 246, 226], k: 1, lampAt: 'bulb' }); // upper half; the floor is on G deck
   r = R('F', 60, 75.6, -4.9, 4.9, 'Linen store and drying room', { floor: F.lithoG, wall: W.crew, light: WORK }); for (let x = 61.6; x < 75; x += 2.5) { r.put('linenrack', x, -.6); r.put('linenrack', x, -4.2); } for (const x of [62.8, 66.4, 70.6, 73.6]) r.p(pick(['steward', 'stewardess']), x, .5, { act: 'work', yaw: PI, tool: rnd() < .5 ? 'towel' : '' }); r.put('worktable', 68.6, 2.2); r.p('stewardess', 68.4, 2.9, { act: 'work', yaw: PI });
   cabins('F', 60, 75.6, -6.35, 7, -1, 'third', 2.7); cabins('F', 60, 75.6, 6.35, 7, 1, 'third', 2.7); corridors('F', 60, 75.6, 'third', 3); cabins('F', 27, 60, 6.35, 7, 1, 'third', 2.7, 'Stewards’ cabin'); cabins('F', -24, 27, 9.6, 4.2, 1, 'third', 2.7, 'Crew cabin');
   // swimming bath
@@ -323,11 +323,58 @@ function fDeck() {
   cabinBlock('F', -99.8, -62.6, 'second', 3); corridors('F', -99.8, -62.6, 'second', 4); cabinBlock('F', -118, -100.4, 'third', 2.6); corridors('F', -118, -100.4, 'third', 3);
 }
 
+// Alternate strokes half a swing apart. The contacts follow both players as
+// they cross the court. Between contacts the ball reflects off the front wall.
+let rally;
+function squashCourt(r) {
+  const red = '#a34231';
+  one(sceneRef, b => {
+    for (const y of [.5, 1.65, 4.42]) b.box(9.2, .052, .02, r.cx, r.y + y, -4.92, red);
+    for (const sign of [-1, 1]) {
+      const wall = r.cx + sign * 4.615;
+      b.bar([wall, r.y + 4.42, -4.91], [wall, r.y + 2.2, 4.87], .024, red);
+      b.box(.05, .007, 1.63, r.cx + sign * 3.03, r.t + .002, 1.17, red);
+      b.box(1.59, .007, .05, r.cx + sign * 3.82, r.t + .002, 1.96, red);
+    }
+    b.box(9.2, .007, .05, r.cx, r.t + .002, .38, red);
+    b.box(.05, .007, 4.5, r.cx, r.t + .002, 2.63, red);
+  });
+  const a = r.p('player', 78.8, .2, { act: 'racket', tool: 'racket', yaw: PI, name: 'Fred Wright', note: 'Squash professional, giving a lesson.', must: 1 });
+  const b = r.p('player', 82.6, -.4, { must: 1, act: 'racket', tool: 'racket', yaw: PI });
+  b.phase = (a.phase + .5) % 1;
+  const ball = one(sceneRef, k => k.sph(.043, 0, 0, 0, '#30231a', { seg: 10 }), { shadow: false });
+  ball.name = 'Squash ball';
+  const contact = (player, t) => {
+    const ph = player.phase * 2 * PI, w = t * 1.1 * (.85 + .3 * player.seed) + ph;
+    const yaw = player.yaw + .7 * Math.sin(w * 1.1);
+    const head = new THREE.Vector3(.246, 2.26, .416).multiplyScalar(player.scale);
+    return head.applyAxisAngle(up, yaw).add(posOf(player, t));
+  };
+  const up = new THREE.Vector3(0, 1, 0), step = PI / 2.3, first = (PI / 2 - a.phase * 2 * PI) / 2.3;
+  const wallZ = -4.87, players = [a, b];
+  let stroke = null, start, end, bounce;
+  rally = t => {
+    const n = Math.floor((t - first) / step);
+    if (stroke !== n) {
+      stroke = n;
+      start = contact(players[n & 1], first + n * step);
+      end = contact(players[(n + 1) & 1], first + (n + 1) * step);
+      const out = start.z - wallZ, back = (end.z - wallZ) / .86;
+      bounce = out / (out + back);
+    }
+    const u = (t - first) / step - n, p = ball.position.lerpVectors(start, end, u);
+    p.y += .5 * 9.81 * step * step * u * (1 - u);
+    p.z = u <= bounce ? lerp(start.z, wallZ, u / bounce) : lerp(wallZ, end.z, (u - bounce) / (1 - bounce));
+  };
+  rally(40);
+}
+export const updateCourt = t => rally?.(t);
+
 function gDeck() {
   dorm('G', 107, 122, -7, 7, 'Greasers’ and leading firemen’s quarters', 'greaser'); dorm('G', 97, 106.7, -9, 9, 'Third-class open berths', 'man3');
   let r = R('G', 85.6, 96.8, -10.5, 10.5, 'Post office', { floor: F.deal, wall: W.wood, light: WORK, k: .95, lampAt: 'bulb' });
   for (const x of [87.2, 89.8, 92.4, 95]) { r.put('sorting', x, -.9); if (x < 94) r.p('postal', x - .3, 0, { yaw: PI, act: 'work', tool: 'letter', must: 1, note: 'Sorting letters into the pigeonholes, state by state and town by town.' }); r.put('sorting', x, -5.6); } r.put('counter', 88.4, 2.1); r.p('postal', 88.4, 2.8, { yaw: PI, act: 'work', name: 'Oscar Woody', note: 'Sea post clerk. Five clerks sorted the mail on passage between ports.', must: 1 }); for (let i = 0; i < 9; i++) r.put('mailbag', 90.4 + (i % 5) * .62 + rr(-.1, .1), 1.6 + (i > 4) * .7, rr(0, 6)); r.p('postal', 94.4, 1.6, { act: 'walk', tool: 'mailbag', to: [86.6, 1.4], must: 1 });
-  r = R('G', 76.0, 85.4, -5, 5, 'Squash racquet court', { floor: F.parquet, wall: [0, '#f0ebdc', '#f0ebdc'], light: [255, 246, 226], k: 1.05, h: Y.E - Y.G - .3, ceil: null, lampAt: null }); slab(76.1, r.y + 1.0, -4.93, 85.3, r.y + 1.07, -4.9, 0, '#a5463c', '#a5463c', .8, { zone: 'M' }); r.p('player', 78.8, .2, { act: 'racket', tool: 'racket', yaw: PI, name: 'Fred Wright', note: 'Squash professional, giving a lesson.', must: 1 }); r.p('player', 82.6, -.4, { must: 1, act: 'racket', tool: 'racket', yaw: PI });
+  r = R('G', 76.0, 85.4, -5, 5, 'Squash racquet court', { bare: true, floor: F.parquet, wall: [0, '#f0ebdc', '#f0ebdc'], light: [255, 246, 226], k: 1.05, h: Y.E - Y.G - .3, ceil: null, lampAt: null }); squashCourt(r);
   for (const s of [-1, 1]) { cabins('G', 76, 85.4, s * 5.1, 6, s, 'third', 2.8); }
   // cold stores aft
   const store = (x0, x1, name, fn, light = COOL, wall = W.cork) => { const q = R('G', x0, x1, -10.6, 10.6, name, { floor: F.lithoG, wall, light, k: .82, lampAt: 'bulb' }); fn(q); return q; };
@@ -436,4 +483,4 @@ function topUp() {
   // offer the remaining bunks, berths and corners too, then seat exactly as many as sailed in her
   for (const c of ['first', 'second', 'third', 'crew']) { let a = fill[c]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } filling(true); for (const f of a) f(); filling(false); } settle();
 }
-export function resetRooms() { cars.length = 0; for (const k in fill) fill[k].length = 0; }
+export function resetRooms() { rally = null; cars.length = 0; for (const k in fill) fill[k].length = 0; }

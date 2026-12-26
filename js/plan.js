@@ -8,10 +8,12 @@ export const rooms = [];
 export const F = {
   steel: [10, '#565c5e', '#33383a'], grey: [0, '#7b8488', '#7b8488'], green: [0, '#5f7a6c', '#5f7a6c'], red: [0, '#8a4a3a', '#8a4a3a'], blue: [0, '#4f6a7c', '#4f6a7c'], plank: [1, '#a37b4c', '#7d5a34'], teak: [1, '#b9905c', '#8f6b40'],
   tile: [2, '#e9e5da', '#3a3f44'], tileB: [2, '#dfe6e6', '#5f8fa0'], tileG: [2, '#e6e2d4', '#4a7a62'], tileT: [2, '#d9cdb8', '#a98d6a'], lino: [2, '#8f9a92', '#7a857e'], linoB: [2, '#aab4b4', '#8f9ba0'], carpetR: [7, '#7a2430', '#c39a5a'], carpetB: [7, '#2c4a68', '#b9a777'], carpetG: [7, '#355a48', '#c4b27c'],
-  parquet: [12, '#9c6a3c', '#6f4626'], conc: [0, '#9a978e', '#9a978e'], terr: [2, '#d8cfbd', '#c2b59e'], plain: [0, '#6a6f74', '#6a6f74'] };
+  parquet: [12, '#9c6a3c', '#6f4626'], conc: [17, '#9a978e', '#88877f'], terr: [2, '#d8cfbd', '#c2b59e'], plain: [0, '#6a6f74', '#6a6f74'],
+  wood: [12, '#a77646', '#754c2c'], parq: [12, '#a8743f', '#8a5a2e'], carpet: [7, '#324b6e', '#b6a36e'],
+  white: [2, '#e3ece9', '#c4d6d3'], black: [2, '#252d38', '#303c4a'], stone: [18, '#b7c9cd', '#788f9a'] };
 export const W = {
   steel: [5, '#8b9293', '#565d60'], steelW: [5, '#d3d1c6', '#96978f'], steelG: [5, '#a9b7ab', '#73807a'], dark: [5, '#4a4f51', '#2b2f31'], armour: [5, '#5d666c', '#3a4146'], cream: [11, '#e4dfcf', '#8a9a88'], creamB: [11, '#e4dfcf', '#7f939e'], tile: [6, '#e8ebe6', '#7fa9ad'], oak: [3, '#8f6138', '#b07c49'], mahog: [3, '#6a3320', '#8b4a30'], white: [3, '#ded8c8', '#f3efe4'],
-  papG: [4, '#a8b896', '#c5cfb2'], papB: [4, '#9fb6c4', '#c0d0d6'], papY: [4, '#dcc48e', '#ead9ae'], plain: [0, '#e2ddcf', '#e2ddcf'], plainG: [0, '#b9c6ba', '#b9c6ba'], plainB: [0, '#b4c3cc', '#b4c3cc'], marble: [6, '#d9c7ad', '#a88a62'], cork: [0, '#b5a07c', '#b5a07c'], brick: [9, '#8f5a48', '#6f4236'] };
+  papG: [4, '#a8b896', '#c5cfb2'], papB: [4, '#9fb6c4', '#c0d0d6'], papY: [4, '#dcc48e', '#ead9ae'], plain: [0, '#e2ddcf', '#e2ddcf'], plainG: [0, '#b9c6ba', '#b9c6ba'], plainB: [0, '#b4c3cc', '#b4c3cc'], marble: [18, '#d9c7ad', '#a88a62'], cork: [0, '#b5a07c', '#b5a07c'], brick: [9, '#8f5a48', '#6f4236'] };
 export const L = { warm: [255, 220, 170], gold: [255, 200, 128], cool: [226, 236, 232], work: [250, 230, 192], dim: [190, 164, 126], red: [220, 70, 46], blue: [70, 120, 190], eng: [225, 208, 172], boil: [126, 108, 92], dark: [70, 72, 78], day: [244, 242, 234] };
 
 let DK = {}, fillers = [], ST = {};

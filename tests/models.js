@@ -1,0 +1,67 @@
+// Run in the browser console in a fresh tab after the first model loads:
+//   await (await import('./tests/models.js')).checkModels()
+// Pass an array of model IDs for a shorter run. This moves the camera, pauses
+// playback and changes scenes. It never submits scores or changes preferences.
+import { ORDER } from '../js/list.js';
+import { posOf } from '../js/people.js';
+
+const el = id => document.getElementById(id);
+const finite = p => [p.x, p.y, p.z].every(Number.isFinite);
+
+export async function checkModels(ids = ORDER) {
+  const a = window.app, results = [];
+  if (!a?.D || !el('load').classList.contains('done')) throw new Error('Wait for the first model to load');
+  const gl = a.renderer.getContext();
+  a.setPause(true);
+  for (const id of ids) {
+    const check = (ok, message) => { if (!ok) throw new Error(id + ' / ' + message); };
+    check(ORDER.includes(id), 'unknown ID');
+    await a.open(id);
+    check(el('load').classList.contains('done'), el('loadt').textContent);
+    check(a.D.tour.every(n => a.places.some(p => p.name === n)), 'missing stop');
+    check(a.places.every(finite), 'invalid camera destination');
+    check(a.people.length > 0, 'empty crowd');
+    const rigs = new Set();
+    for (const m of a.scene.children) {
+      if (!m.material?.modelUniforms?.rigId) continue;
+      rigs.add(m.name);
+      const { position, aJoint } = m.geometry.attributes;
+      if (aJoint) check(aJoint.count === position.count, 'incomplete joint data on ' + m.name);
+    }
+    check(rigs.size > 0, 'no animated props');
+    for (const t of [0, 40, 40.75, 181.15]) {
+      a.S.t = t;
+      a.update(.1);
+      a.scene.updateMatrixWorld(true);
+      check(a.people.every(p => finite(posOf(p, t))), 'invalid person position');
+      check(a.scene.children.every(m => m.matrixWorld.elements.every(Number.isFinite)), 'invalid transform');
+      check(a.S.t === t, 'clock advanced while paused');
+    }
+    el('byAction').click();
+    const actions = [...el('list').querySelectorAll('button')];
+    check(actions.length > 0, 'no action shortcuts');
+    for (const b of actions) {
+      b.click();
+      const p = a.S.follow;
+      check(p && p === a.S.sel, 'follow missed ' + b.textContent);
+      const front = Math.max(p.z, p.to[2]);
+      check(a.S.cut >= front || a.S.cut >= a.M.cut.max - .6, 'route clipped ' + b.textContent);
+    }
+    el('cardx').click();
+    el('byPlace').click();
+    a.setDeck(null);
+    check(!a.S.sel && !a.S.follow, 'follow did not clear');
+    for (let i = 0; i < 36; i++) a.update(.1);
+    a.post.render(a.scene, a.cam);
+    const p = a.post.point(.5, .5, a.cam);
+    if (p) {
+      p.project(a.cam);
+      check(Math.hypot(p.x, p.y) < .00001, 'pointer projection drift');
+    }
+    check(!gl.isContextLost() && gl.getError() === gl.NO_ERROR, 'WebGL error');
+    results.push({ id, people: a.people.length, actions: actions.length, props: rigs.size,
+      stops: a.D.tour.length, programs: a.renderer.info.programs.length });
+  }
+  console.table(results);
+  return results;
+}

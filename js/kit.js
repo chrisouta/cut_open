@@ -12,6 +12,9 @@ const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const cache = {};
 const cached = (k, f) => cache[k] || (cache[k] = f());
 
+// A tagged Three colour can also be used as an ordinary tint in the same palettes.
+export const timber = hex => Object.assign(new THREE.Color(hex), { isTimber: true });
+
 // Parts that share a plane would flicker as the camera moves, so every part has a place in a fixed order, 0 (in front) to 5: the big ones give way
 // to the small ones, neighbours of one size take turns. The shader in core.js turns it into a few steps of depth. Kept in aM.z, with the tint.
 const layer = (size, k) => Math.max(0, Math.min(4, Math.round(Math.log2(size + .01)))) + (k & 1);
@@ -33,7 +36,16 @@ export class B {
       this.c.push(_c.r, _c.g, _c.b); this.m.push(o.metal || 0, o.glow || 0, o.tint ? 1 : 0);
       if (this.extra) this.x.push(...this.extra);
     }
-    const lv = layer(Math.max(q[3] - q[0], q[4] - q[1], q[5] - q[2]), this.bb.length); if (lv) for (let i = at + 2; i < this.m.length; i += 3) this.m[i] += 2 * lv;
+    // Sparse joint IDs for props with rigid moving parts. Static meshes pay no attribute cost.
+    if (o.joint) {
+      this.joints ??= [];
+      for (let i = base; i < base + P.count; i++) this.joints[i] = o.joint;
+    }
+    // aM.z stores tint in bit 0, depth order in bits 1..3 and timber grain axis in bits 4..5.
+    const dx = q[3] - q[0], dy = q[4] - q[1], dz = q[5] - q[2];
+    const axis = col?.isTimber && !o.metal && !o.glow ? (dx >= dy && dx >= dz ? 1 : dy >= dz ? 2 : 3) : 0;
+    const bits = 2 * layer(Math.max(dx, dy, dz), this.bb.length) + axis * 16;
+    if (bits) for (let i = at + 2; i < this.m.length; i += 3) this.m[i] += bits;
     if (g.index) for (let i = 0; i < g.index.count; i++) this.i.push(base + g.index.getX(i));
     else for (let i = 0; i < P.count; i++) this.i.push(base + i);
     if (o.line) { const [a, c, r] = o.line, n = Math.max(1, Math.ceil(Math.max(Math.abs(a[0] - c[0]), Math.abs(a[1] - c[1]), Math.abs(a[2] - c[2])))); for (let i = 0; i < n; i++) { const e = [], h = []; for (let k = 0; k < 3; k++) { const u = a[k] + (c[k] - a[k]) * i / n, w = a[k] + (c[k] - a[k]) * (i + 1) / n; e.push(Math.min(u, w) - r); h.push(Math.max(u, w) + r); } this.bb.push([...e, ...h]); } }
@@ -79,6 +91,10 @@ export class B {
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.n, 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3));
     g.setAttribute('aM', new THREE.Float32BufferAttribute(this.m, 3));
+    if (this.joints) {
+      this.joints.length = this.p.length / 3;
+      g.setAttribute('aJoint', new THREE.Uint8BufferAttribute(this.joints, 1));
+    }
     if (this.extra) g.setAttribute('aP', new THREE.Float32BufferAttribute(this.x, this.extra.length));
     g.setIndex(this.i);
     return g;
@@ -143,11 +159,11 @@ export function put(name, x, y, z, ry = 0, tint = null, s = 1, o = {}) {
 // flat boxes: walls, floors, ceilings. (x0,y0,z0)-(x1,y1,z1), pattern id, two colours, cap 0..1
 const surf = new Map();
 export function slab(x0, y0, z0, x1, y1, z1, pat, a, b = a, cap = .85, o = {}) {
-  // long slabs are split per bucket so culling works
+  // Split for culling but keep the original offset and width for a continuous pattern.
   const CH = M.chunk[0];
   if (x1 - x0 > CH * 1.4 && !o.whole) {
     const n = Math.ceil((x1 - x0) / CH);
-    for (let i = 0; i < n; i++) slab(x0 + (x1 - x0) * i / n, y0, z0, x0 + (x1 - x0) * (i + 1) / n, y1, z1, pat, a, b, cap, { ...o, whole: 1, seam: 1 });
+    for (let i = 0; i < n; i++) slab(x0 + (x1 - x0) * i / n, y0, z0, x0 + (x1 - x0) * (i + 1) / n, y1, z1, pat, a, b, cap, { ...o, whole: 1, offsetX: (x1 - x0) * i / n, fullX: x1 - x0 });
     return;
   }
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
@@ -158,7 +174,7 @@ export function slab(x0, y0, z0, x1, y1, z1, pat, a, b = a, cap = .85, o = {}) {
   _m.compose(_v.set(cx, cy, cz), _q.identity(), _s.set(x1 - x0, y1 - y0, z1 - z0));
   s.m.push(..._m.elements); s.S.push(x1 - x0, y1 - y0, z1 - z0);
   _c.set(a); s.A.push(_c.r, _c.g, _c.b); _c.set(b); s.B.push(_c.r, _c.g, _c.b);
-  s.P.push(pat, cap, o.seam ? 1 : 0);
+  s.P.push(pat, cap, o.offsetX || 0, o.fullX || (o.seam ? -1 : 0));
 }
 
 export const groups = [];              // {mesh, zone, lod, center, radius}
@@ -203,7 +219,7 @@ export function buildAll(scene) {
   stats.kinds = kinds.size;
   for (const s of surf.values()) {
     const n = s.m.length / 16, g = unitBox.clone();
-    for (const [k, a] of [['iS', s.S], ['iA', s.A], ['iB', s.B], ['iP', s.P]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), 3));
+    for (const [k, a] of [['iS', s.S], ['iA', s.A], ['iB', s.B], ['iP', s.P]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(new Float32Array(a), k === 'iP' ? 4 : 3));
     const mesh = new THREE.InstancedMesh(g, s.out ? matSurfOut : matSurf, n);
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(new Float32Array(s.m), 16);
     mesh.customDepthMaterial = depthKit; mesh.castShadow = mesh.receiveShadow = true;

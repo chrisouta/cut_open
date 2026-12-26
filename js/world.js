@@ -2,6 +2,7 @@
 // Every model uses the same stand, with the same metre scale running along its front edge.
 import * as THREE from 'three';
 import { U, GLSL_COMMON, sheer, rr, rnd, M } from './core.js';
+import { B } from './kit.js';
 import { T, now } from './lang.js';
 // w.space: 1 = a planet's limb below; [x, y, z, r] = a planet of angular radius r in that direction
 let SP = [-.18, -1, -.62, 1.02];
@@ -120,27 +121,94 @@ function smoke(scene, list, DIR = '1.00') {
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: uni({}),
     vertexShader: `${GLSL_COMMON}attribute vec4 s;attribute vec4 s2;varying vec2 u;varying vec3 k;varying float st;void main(){float a=fract(uTime*.022+s.y);float g=pow(a,1.25);float z=s2.z/4.6;st=s2.y;
       vec3 p=vec3(s.x-(g*135.+9.*a)*z*${DIR},s2.x+27.*z*(1.-exp(-a*4.6))+3.*sin(a*9.+s.z*6.+uTime*.2)*a,((s.z-.5)*(3.+22.*a)-a*13.)*z+s2.w);p.y+=sheerF(vec3(s.x,40.,0.));
-      float sz=mix(4.6,30.,sqrt(a)*.5+g*.5)*z*(.75+.5*s.z);u=uv;k=vec3(a,s.z,s.w);vec4 v=viewMatrix*vec4(p,1.);float r=s.z*6.28+uTime*.05;vec2 c=mat2(cos(r),sin(r),-sin(r),cos(r))*position.xy;v.xy+=c*sz;gl_Position=projectionMatrix*v;}`,
-    fragmentShader: `${GLSL_COMMON}${NOISE}uniform float uNight;varying vec2 u;varying vec3 k;varying float st;void main(){vec2 q=u-.5;float r=length(q)*2.;float n=fbm(u*3.2+k.y*40.+vec2(uTime*.04,0.));float a=smoothstep(1.,.15,r+(n-.5)*1.1);
+      float sz=mix(4.6,30.,sqrt(a)*.5+g*.5)*z*(.75+.5*s.z);u=uv;k=vec3(a,s.z,s.w);float eddy=a*(1.-a)*z;
+      p.yz+=eddy*vec2(4.*sin(18.*a+uTime*.38+s.z*1.6),7.*cos(16.*a+uTime*.51));
+      vec4 v=viewMatrix*vec4(p,1.);float r=s.z*6.28+uTime*(.05+.13*s.z);vec2 c=mat2(cos(r),sin(r),-sin(r),cos(r))*position.xy;v.xy+=c*sz;gl_Position=projectionMatrix*v;}`,
+    fragmentShader: `${GLSL_COMMON}${NOISE}uniform float uNight;varying vec2 u;varying vec3 k;varying float st;void main(){vec2 q=u-.5;float r=length(q)*2.;float n=fbm(u*3.2+k.y*40.+vec2(uTime*.04,0.));float a=1.-smoothstep(.15,1.,r+(n-.5)*1.1);
       a*=smoothstep(0.,.008,k.x)*pow(1.-k.x,1.7)*.42*k.z;vec3 c=mix(vec3(.10,.085,.075),vec3(.46,.43,.40),smoothstep(0.,.6,k.x)+n*.25);c=mix(c,vec3(.93,.94,.92),st);c*=1.+.35*q.y;c=mix(c,mix(vec3(.035,.045,.055),vec3(.16,.19,.22),st),uNight);if(a<.004)discard;gl_FragColor=vec4(c,a);}` }));
   m.frustumCulled = false; m.renderOrder = 6; scene.add(m);
 }
 
 // flocks: [x0, x1, y0, y1, count]
 function gulls(scene, list) {
-  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, .28, -.75, 0, -.05, 0, 0, -.14, 0, 0, .28, 0, 0, -.14, .75, 0, -.05, -.75, 0, -.05, -1.35, 0, -.28, -.1, 0, -.14, .75, 0, -.05, .1, 0, -.14, 1.35, 0, -.28, -.09, .02, .5, .09, .02, .5, 0, .02, -.5], 3));
-  const G = []; for (const [a, b, c, d, n] of list) for (let i = 0; i < n; i++) G.push(rr(a, b), rr(c, d), rr(5, 20), rnd()); g.setAttribute('s', new THREE.InstancedBufferAttribute(new Float32Array(G), 4)); g.instanceCount = G.length / 4;
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: uni({}),
-    vertexShader: `${GLSL_COMMON}attribute vec4 s;varying float k;void main(){float w=uTime*(.22+.2*s.w)+s.w*6.28;float fl=sin(uTime*7.+s.w*30.)*smoothstep(.0,.6,sin(uTime*.5+s.w*20.)+.5);vec3 p=position*1.05;float ax=abs(p.x);p.y+=ax*fl*.45-ax*ax*.10;k=ax;
-      float a=-w;p.xz=mat2(cos(a),sin(a),-sin(a),cos(a))*p.xz;p+=vec3(s.x+cos(w)*s.z,s.y+sin(w*1.7)*2.,-8.+sin(w)*s.z);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-    fragmentShader: 'uniform float uNight;varying float k;void main(){gl_FragColor=vec4(mix(vec3(.93),vec3(.25),smoothstep(.9,1.2,k))*mix(1.,.12,uNight),1.);}' }));
-  m.frustumCulled = false; scene.add(m);
+  // The head points along local +Z, the tangent of the flight path.
+  const body = new B(), white = '#f9f8f2';
+  body.sph(.135, 0, 0, .02, white, { sy: .91, sz: 2.64, seg: 9 });
+  body.sph(.106, 0, .092, .337, white, { seg: 8 });
+  body.cyl(.006, .036, .153, 0, .082, .487, '#f0a944', { mid: 1, rx: Math.PI / 2, seg: 5 });
+  for (const sign of [-1, 1]) {
+    body.sph(.018, sign * .095, .117, .37, '#252831', { seg: 5 });
+    for (let i = 0; i < 3; i++)
+      body.box(.072, .023, .34, sign * (.032 + i * .046), 0, -.33, white, { ry: -sign * i * .12 });
+    // The wrist leads the outer primaries. Adjacent spans share the same hinge.
+    const wing = [[.025,.057,.206,-.20], [.45,.102,.256,-.136], [.78,.108,.178,-.156],
+      [1.01,.058,.018,-.203], [1.26,-.016,-.182,-.264], [1.34,-.037,-.266,-.28]];
+    for (let i = 1; i < wing.length; i++) {
+      const strip = new THREE.BufferGeometry(), points = [];
+      for (const [x, y, front, back] of wing.slice(i-1, i+1)) {
+        points.push(sign*x, y, front, sign*x, y+.038, (front+back)*.5, sign*x, y, back);
+      }
+      strip.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+      strip.setIndex([0,1,3, 1,4,3, 1,2,4, 2,5,4]);
+      strip.computeVertexNormals();
+      body.add(strip, i < 3 ? '#d9dfe1' : i === 3 ? '#a3b2bb' : i === 4 ? '#353e49' : white);
+    }
+  }
+  const g = new THREE.InstancedBufferGeometry(), src = body.geo();
+  g.setIndex(src.index);
+  for (const name of ['position','color','normal']) g.setAttribute(name, src.getAttribute(name));
+  const G = [];
+  for (const [a, b, c, d, n] of list) for (let i = 0; i < n; i++) G.push(rr(a, b), rr(c, d), rr(5, 20), rnd());
+  g.setAttribute('s', new THREE.InstancedBufferAttribute(new Float32Array(G), 4));
+  g.instanceCount = G.length / 4;
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    vertexColors: true, side: THREE.DoubleSide, uniforms: uni({}),
+    vertexShader: `${GLSL_COMMON}
+      attribute vec4 s;
+      varying vec3 plumage;
+      mat2 turn(float a) { return mat2(cos(a),sin(a),-sin(a),cos(a)); }
+      void main() {
+        float speed = .22 + .2 * s.w;
+        float w = uTime * speed + s.w * 6.283;
+        float stroke = uTime * (8.5 + 2.4 * s.w) + 37. * s.w;
+        float activeWing = smoothstep(-.4,.48,sin(uTime * .77 + s.w * 20.));
+        vec3 p = position;
+        float side = sign(p.x), span = abs(p.x);
+        float angle = .13 + .47 * activeWing * sin(stroke);
+        if (span > .14) {
+          float upper = min(span, .78), outer = span - upper;
+          float wrist = angle - .18 + activeWing * .36 * sin(stroke - 1.24);
+          p.x = side * (upper * cos(angle) + outer * cos(wrist));
+          p.y += upper * sin(angle) + outer * sin(wrist);
+          p.z -= outer * activeWing * .19 * cos(stroke);
+        }
+        p.y -= .044 * activeWing * sin(stroke);
+        p.xy = turn(.16 + .14 * sin(1.7 * w)) * p.xy;
+        p.zy = turn(.16 * cos(1.7 * w)) * p.zy;
+        p.xz = turn(w) * p.xz;
+        p += vec3(s.x + cos(w) * s.z, s.y + sin(w * 1.7) * 2., -8. + sin(w) * s.z);
+        plumage = color * (.72 + .26 * abs(normal.y) + .065 * normal.z);
+        gl_Position = projectionMatrix * viewMatrix * vec4(p,1.);
+      }`,
+    fragmentShader: `uniform float uNight;
+      varying vec3 plumage;
+      void main() { gl_FragColor = vec4(plumage * mix(1.,.12,uNight),1.); }`
+  }));
+  m.name = 'Flock';
+  m.frustumCulled = false;
+  scene.add(m);
 }
 
 // flags stream aft (-x); on the canvas, x = right is the hoist
 function flag(scene, x, y, w, h, draw, z = 0, DIR = '1.00') {
-  const c = document.createElement('canvas'); c.width = 192; c.height = 192 * h / w | 0; draw(c.getContext('2d'), c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const g = new THREE.PlaneGeometry(w, h, 18, 4); g.translate(-w / 2, 0, 0);
-  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, uniforms: uni({ t: { value: t }, o: { value: new THREE.Vector3(x, y + sheer(x, y), z) } }), vertexShader: `${GLSL_COMMON}uniform vec3 o;varying vec2 u;varying float s;void main(){vec3 p=position;float k=-p.x;p.x*=${DIR};float q=sin(k*2.1-uTime*6.);p.z+=q*.16*k;p.y-=k*k*.02;s=cos(k*2.1-uTime*6.);u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(p+o,1.);}`, fragmentShader: 'uniform sampler2D t;uniform float uNight;varying vec2 u;varying float s;void main(){vec4 c=texture2D(t,u);if(c.a<.5)discard;gl_FragColor=vec4(c.rgb*(.82+.22*s)*mix(1.,.16,uNight),1.);}' })); m.frustumCulled = false; scene.add(m);
+  const c = document.createElement('canvas'); c.width = 192; c.height = 192 * h / w | 0; draw(c.getContext('2d'), c.width, c.height); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const g = new THREE.PlaneGeometry(w, h, 30, 8); g.translate(-w / 2, 0, 0);
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, uniforms: uni({ t: { value: t }, o: { value: new THREE.Vector3(x, y + sheer(x, y), z) } }), vertexShader: `${GLSL_COMMON}uniform vec3 o;varying vec2 u;varying float s;void main(){vec3 p=position;float k=-p.x;p.x*=${DIR};float gust=sin(uTime*1.25+o.x);
+    float phase=k*2.38-uTime*5.26+.73*gust+uv.y*.64;
+    float fold=phase*1.75+uv.y*1.54+o.y;
+    p.z+=k*((.11+.024*gust)*sin(phase)+.026*sin(fold));
+    p.y+=k*(.043*sin(phase-.85)+.017*sin(fold)-.08);
+    p.x*=1.-.042*(1.-uv.x)*(1.+sin(phase));
+    s=.74*cos(phase)+.26*cos(fold);u=uv;gl_Position=projectionMatrix*viewMatrix*vec4(p+o,1.);}`, fragmentShader: 'uniform sampler2D t;uniform float uNight;varying vec2 u;varying float s;void main(){vec4 c=texture2D(t,u);if(c.a<.5)discard;gl_FragColor=vec4(c.rgb*(.82+.22*s)*mix(1.,.16,uNight),1.);}' })); m.frustumCulled = false; scene.add(m);
 }
 export const FLAG = {
   stars(cols, rows) { return (g, w, h) => { for (let i = 0; i < 13; i++) { g.fillStyle = i % 2 ? '#f4f1ea' : '#b22234'; g.fillRect(0, i * h / 13, w, h / 13 + 1); } g.fillStyle = '#2f3c6e'; g.fillRect(w * .6, 0, w * .4, h * 7 / 13); g.fillStyle = '#fff'; for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) g.fillRect(w * (.62 + i * .36 / cols), h * (.04 + j * .49 / rows), 3, 3); }; },

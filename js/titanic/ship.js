@@ -103,7 +103,7 @@ export function buildHull(scene) {
   deckSlab(scene, Y.orlop, 75.7, 130, [[108, 113, -2.4, 2.4], [96, 101, -2.4, 2.4]]); deckSlab(scene, Y.orlop, -119, -62.4, []);
   deckSlab(scene, Y.G, 75.7, 131, [[108, 113, -2.4, 2.4], [96, 101, -2.4, 2.4]]); deckSlab(scene, Y.G, -120, -62.4, []);
   const well = [-43.5, -25.5, -8.6, 8.6];
-  deckSlab(scene, Y.F, -126, 132, [...F3, well, [76.6, 85.4, -5, 5]]);
+  deckSlab(scene, Y.F, -126, 132, [...F3, well, [76, 85.4, -5, 5]]);
   deckSlab(scene, Y.E, -129, 133, [...F3, [-46.9, -28, -3.6, 3.6]]);
   deckSlab(scene, Y.D, -132, 133.6, [...F3, STAIR, LIFT, CASE[3], ENGCASE]);
   deckSlab(scene, Y.C, -133.6, 134, [...F3, STAIR, LIFT, CASE[3], [-38.6, -34, -3.6, 3.6]]);
@@ -211,17 +211,29 @@ function masts(scene) {
     b.cyl(.1, .16, .25, x + 1.0, 39.3, 0, C.brass, M); b.bar([90.0, 24, 0], [106, 33, 0], .16, '#b98a52', { seg: 8 }); b.bar([-83.9, 26, 0], [-96, 34, 0], .14, '#b98a52', { seg: 8 });
     b.box(.4, .9, .4, 90.6 - 3.6, 49, 0, C.iron); b.sph(.16, 87.3, 49.6, 0, '#fff3cf', { glow: 3 }); });
   // rigging
-  const P = [], line = (p, q) => { const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 12)); for (let i = 0; i < n; i++) for (const t of [i / n, (i + 1) / n]) P.push(lerp(p[0], q[0], t), lerp(p[1], q[1], t), lerp(p[2], q[2], t)); };
+  const P = [], wind = [];
+  const line = (p,q,bow=0,topWind=0) => {
+    const n = Math.max(1,Math.round(Math.hypot(q[0]-p[0],q[1]-p[1])/12));
+    for(let i=0;i<n;i++) for(const t of [i/n,(i+1)/n]){
+      const sag=bow*4*t*(1-t);
+      P.push(lerp(p[0],q[0],t),lerp(p[1],q[1],t)-sag,lerp(p[2],q[2],t));
+      wind.push(sag+topWind*(1-t));
+    }
+  };
   const mx = (x, y, y0) => x - (y - y0) * .12;
   line([mx(90.6, 60, Y.C), 60, 0], [133.8, Y.B + 1.2, 0]); line([mx(90.6, 48, Y.C), 48, 0], [126, Y.B, 0]); line([mx(-83.8, 60, Y.B), 60, 0], [-133.5, Y.B + 1.2, 0]);
   for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { line([mx(90.6, 47, Y.C), 47, 0], [84.5 + i * 1.5, Y.C + 1.2, s * hb(84.5 + i * 1.5, 20) * .98]); line([mx(-83.8, 47, Y.B), 47, 0], [-88.2 + i * 1.4, Y.B, s * 13.5]); }
   for (const s of [-1, 1]) for (let j = 1; j < 26; j++) { const t = j / 26, y = lerp(47, Y.C + 1.2, t), z = hb(88, 20) * .98 * t; line([lerp(mx(90.6, 47, Y.C), 84.5, t), y, s * z], [lerp(mx(90.6, 47, Y.C), 92, t), y, s * z]); }
-  for (const z of [-2.2, -.75, .75, 2.2]) { line([a[0], a[1] - 1.4, z], [c[0], c[1] - 1.4, z]); } line([a[0], a[1] - 1.4, -2.2], [a[0], a[1] - 1.4, 2.2]); line([c[0], c[1] - 1.4, -2.2], [c[0], c[1] - 1.4, 2.2]);
-  line([49.5, 61, -.75], [49.5, Y.roof, -.4]); line([49.5, 61, .75], [49.5, Y.roof, -.4]);
+  for (const z of [-2.2, -.75, .75, 2.2]) { line([a[0], a[1] - 1.4, z], [c[0], c[1] - 1.4, z],2.2); } line([a[0], a[1] - 1.4, -2.2], [a[0], a[1] - 1.4, 2.2]); line([c[0], c[1] - 1.4, -2.2], [c[0], c[1] - 1.4, 2.2]);
+  // Bring the antenna leads down from the sagging span, with exactly
+  // the same lateral motion at the join and fixed ends on the deck.
+  const feed=(49.5-a[0])/(c[0]-a[0]), sag=2.2*4*feed*(1-feed);
+  for(const s of [-1,1]) line([49.5,lerp(a[1],c[1],feed)-1.4-sag,s*.75],[49.5,Y.roof,s*.4],0,sag);
   for (const f of FUNNELS) for (const s of [-1, 1]) for (const [dx, t] of [[-7.5, .77], [-4, .77], [0, .77], [4, .77], [7.5, .77], [-6, .4], [5, .4]]) { const y = lerp(30.5, 53.2, t); line([f - (y - 30.5) * .165 + Math.sign(dx) * 2, y, s * 2.5], [f + dx, Y.boat + .3, s * 11.4]); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+  g.setAttribute('slack',new THREE.Float32BufferAttribute(wind,1));
   const mat = new THREE.ShaderMaterial({ uniforms: { ...U, uInk: { value: new THREE.Color('#2a2a2c') } }, transparent: true, depthWrite: false,
-    vertexShader: `${GLSL_COMMON} varying vec3 vF; void main(){vec3 p=position;vF=p;p.y+=sheerF(p);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    vertexShader: `${GLSL_COMMON} attribute float slack; varying vec3 vF; void main(){vec3 p=position;p.z+=slack*(.10*sin(uTime*1.3+p.x*.03)+.034*sin(uTime*2.7-p.x*.08));vF=p;p.y+=sheerF(p);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `${GLSL_COMMON} uniform vec3 uInk; varying vec3 vF; void main(){ if(cutAway(vF)) discard; gl_FragColor=vec4(uInk,.55);}` });
   const L = new THREE.LineSegments(g, mat); L.frustumCulled = false; scene.add(L); buildSuper.rig = mat;
 }
@@ -229,7 +241,11 @@ function masts(scene) {
 function bridge(scene) {
   const W = '#ece8dc';
   one(scene, b => { // bridge front bulwark, wings and cabs
-    b.box(.12, 1.15, 25.6, 73.6, Y.boat, 0, W); for (const s of [-1, 1]) { b.box(5, 1.15, .1, 71.1, Y.boat, s * 13.6, W); for (const [x, z] of [[73.2, 13.4], [70.6, 13.4], [73.2, 11.6], [70.6, 11.6]]) b.box(.12, 2.4, .12, x, Y.boat, s * z, W); b.box(3.0, .12, 2.3, 71.9, Y.boat + 2.4, s * 12.5, '#d9d4c6'); b.box(2.6, 1.1, .1, 71.9, Y.boat + 1.15, s * 11.6, W); b.sph(.14, 71.9, Y.boat + 2.75, s * 13.5, s > 0 ? '#3fe08a' : '#ff4a3a', { glow: 2.5 }); }
+    b.box(.12, 1.15, 25.6, 73.6, Y.boat, 0, W); for (const s of [-1, 1]) { b.box(5, 1.15, .1, 71.1, Y.boat, s * 13.6, W); for (const [x, z] of [[73.2, 13.4], [70.6, 13.4], [73.2, 11.6], [70.6, 11.6]]) b.box(.12, 2.4, .12, x, Y.boat, s * z, W); b.box(3.0, .12, 2.3, 71.9, Y.boat + 2.4, s * 12.5, '#d9d4c6'); b.box(2.6, 1.1, .1, 71.9, Y.boat + 1.15, s * 11.6, W); const col=s>0 ? '#3fe08a' : '#ff4a3a';
+      b.cyl(.23,.25,.13,71.9,Y.boat+2.52,s*13.5,C.iron,{seg:10});
+      b.cyl(.17,.17,.28,71.9,Y.boat+2.65,s*13.5,col,{seg:12,glow:1.75});
+      b.cyl(.11,.23,.09,71.9,Y.boat+2.93,s*13.5,C.brass,{...M,seg:10});
+      for(const d of [-.145,.145]) b.cyl(.021,.021,.28,71.9+d,Y.boat+2.65,s*13.59,C.iron,{seg:5}); }
     b.box(.1, .5, 14.6, 73.3, Y.boat + 2.1, 0, C.mahog); for (let z = -7.2; z <= 7.3; z += 1.2) b.box(.1, 1, .1, 73.3, Y.boat + 1.15, z, C.mahog); });
   for (const z of [-4.4, -2.4, 0, 2.2, 4.4]) put(z === 0 ? 'binnacle' : 'telegraph', 72.2, Y.boat, z, PI / 2);
   // compass platform amidships

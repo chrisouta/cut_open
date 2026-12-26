@@ -1,5 +1,5 @@
 // "Tumbledown Park", an invented theme park cut down the middle: what the guests see on top, and what makes it work underneath.
-import { studio, room, cave, shaft, slope, pool, B, V, G, A, P, X, Mv, one1, D, T, M, H, PI, WD, WD2, DK, seq, rr, pick, lerp, moving, put, water, one, matKit, SOIL, wins, THREE } from './studio.js';
+import { patch, studio, room, cave, shaft, slope, pool, B, V, G, A, P, X, Mv, one1, D, T, M, H, PI, WD, WD2, DK, seq, rr, pick, lerp, moving, put, water, one, matKit, SOIL, wins, THREE } from './studio.js';
 import { storey, hollow, keep, ride, track, spin, tower, wheelOf, truss, matKeep } from './parts.js'; import './deep.js'; import './empire.js'; import './haunted.js'; import './nuclear.js'; import './santa.js'; import './tulou.js'; // props
 import './roles2.js';
 const C6 = ['#e8584a', '#3aa0d0', '#f0c040', '#58b070', '#d868a8', '#f08a3a'], ME = { metal: .5 };
@@ -10,24 +10,182 @@ D('tpHead', b => { b.sph(.44, 0, .5, 0, '#fff', { ...T, seg: 11 }); for (const e
 D('tpCostume', b => { b.bar([-1.2, 0, 0], [-1.2, 1.9, 0], .04, '#8f979d'); b.bar([1.2, 0, 0], [1.2, 1.9, 0], .04, '#8f979d'); b.bar([-1.2, 1.9, 0], [1.2, 1.9, 0], .03, '#8f979d'); seq(7, i => b.box(.24, 1.2, .5, -1 + i * .33, .6, 0, C6[i % 6])); });
 D('tpHook', b => { b.cyl(.9, .7, .6, 0, 0, 0, '#3aa0d0', { seg: 18 }); b.cyl(.8, .8, .04, 0, .56, 0, '#7ad0e8', { seg: 18, glow: .2 }); seq(6, i => { b.sph(.12, Math.cos(i) * .5, .66, Math.sin(i) * .5, '#f0c040', { seg: 6 }); b.box(.08, .05, .08, Math.cos(i) * .5 + .12, .64, Math.sin(i) * .5, '#e8584a'); }); });
 D('tpCannon', b => { b.cyl(.34, .4, 1.8, 0, .9, 0, '#c84a3a', { rz: -.7, mid: 1, seg: 12 }); b.cyl(.5, .5, .2, -.2, .5, .3, WD, { rx: H, mid: 1, seg: 12 }); });
-const car = c => b => { b.box(2, .5, 1.2, 0, .3, 0, c, ME); b.box(.5, .7, 1.1, -.7, .6, 0, c, ME); b.box(.4, .3, 1, 1, .4, 0, '#f0c040', ME); for (const e of [-.3, .3]) { b.box(.4, .6, .34, 0, .7, e, C6[(e > 0 ? 1 : 4)]); b.sph(.18, 0, 1.46, e, '#d8a078', { seg: 7 }); b.bar([.06, 1.1, e], [.3, 1.9, e], .05, '#d8a078'); } };
-let coaster;
+// A shared night treatment for all the rides. Bulbs and painted parts
+// stay in the same mesh. Chase the bulbs by polar angle on the wheel and
+// carousel, by height on the tower, and by position along the rails.
+const marquee = patch(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.78}),{
+  kit:1,noclip:1,cap:false,id:'parkLights',
+  fEmit:`{
+    float night=smoothstep(.66,1.42,uLamp);
+    vec3 n=normalize(vN2)*(gl_FrontFacing?1.:-1.);
+    float bounce=.25+.19*max(0.,dot(n,vec3(-.25,.78,.55)));
+    if(vMt.y>.1){
+      float a;
+      if(vF.z>2.) a=4.*atan(vF.z-8.6,vF.x+6.);
+      else if(vF.x>40. && vF.z>-10.) a=5.*atan(vF.y-15.5,vF.x-55.);
+      else if(abs(vF.x-36.)<3. && vF.z>-9.) a=vF.y*1.25;
+      else a=vF.x*.42+vF.z*.6;
+      float chase=.5+.5*cos(a-uTime*2.35);
+      totalEmissiveRadiance=diffuseColor.rgb*vMt.y*(.17+night*(.66+.86*chase*chase));
+    }else{
+      totalEmissiveRadiance+=night*bounce*diffuseColor.rgb*vec3(1.,.88,.75);
+    }
+  }`
+});
+const bulb = {glow:2.5,seg:5}, strip={glow:1.55,seg:6};
+const car = c => b => {
+  for(const x of [-.67,.67]) for(const z of [-.64,.64]) {
+    b.rod(.18,.18,x,.17,z,'z',DK,{seg:9});
+    b.rod(.077,.2,x,.17,z,'z','#adb8be',{seg:7});
+  } b.box(2, .5, 1.2, 0, .3, 0, c, ME); b.box(.5, .7, 1.1, -.7, .6, 0, c, ME); b.box(.4,.3,1,1,.4,0,'#f0c040',ME);
+  for(const z of [-.61,.61]){
+    b.box(1.95,.07,.04,0,.5,z,'#ffb840',strip);
+    b.sph(.085,1.07,.6,z*.66,'#fff5cd',bulb);
+  } for (const e of [-.3, .3]) { b.box(.4, .6, .34, 0, .7, e, C6[(e > 0 ? 1 : 4)]); b.sph(.18, 0, 1.46, e, '#d8a078', { seg: 7 }); b.bar([.06, 1.1, e], [.3, 1.9, e], .05, '#d8a078'); } };
+// Integrate travel time over equal arc-length samples just once. The
+// chain lifts at constant speed. After the crest, potential energy drives
+// the train until the brakes on the long return straight.
+function coasterTiming(curve) {
+  const N=600, laps=new Float32Array(N+1), ds=curve.getLength()/N;
+  for(let i=0;i<N;i++){
+    const u=(i+.5)/N, p=curve.getPointAt(u);
+    const gravity=Math.sqrt(25+19.6*Math.max(0,33-p.y));
+    const lift=THREE.MathUtils.smoothstep(u,.103,.129);
+    const brake=THREE.MathUtils.smoothstep(u,.61,.8);
+    const speed=lerp(5,gravity,lift*(1-brake));
+    laps[i+1]=laps[i]+ds/speed;
+  }
+  return t=>{
+    const v=t%laps[N];
+    let lo=0, hi=N;
+    while(hi-lo>1){
+      const i=(hi+lo)>>1;
+      if (laps[i]<=v) lo=i;
+      else hi=i;
+    }
+    return (lo+(v-laps[lo])/(laps[hi]-laps[lo]))/N;
+  };
+}
 function rides(a) {
   const PK = 'The park'; a.group('The park'); const base = 0;
   // the big coaster loops over everything
   const p = [[-84, 3, -20], [-78, 6, -24], [-60, 27, -25], [-50, 33, -23], [-42, 26, -19], [-34, 5, -14], [-26, 4, -12], [-16, 17, -13], [-8, 21, -17], [2, 9, -21], [12, 6, -20], [20, 15, -16], [27, 22, -14], [33, 13, -15], [40, 5, -18], [52, 7, -20], [60, 17, -18], [68, 19, -13], [74, 11, -11], [71, 5, -16], [58, 3, -26], [30, 3, -28], [0, 3, -28], [-40, 3, -29], [-70, 3, -28]];
-  coaster = ride(a, [car('#e8584a'), car('#e8584a'), car('#e8584a'), car('#e8584a'), car('#e8584a'), car('#e8584a')], p, { n: 6, gap: 2.4, speed: t => (t * 15 + Math.sin(t * .5) * 7) / 420, dy: .1 }); keep(a, b => track(b, coaster.curve, { n: 330, gauge: 1.3, col: '#e8584a', r: .12, post: 7, pc: '#f4ead4', floor: 0 }));
-  const wh = spin(a, (m, t) => { m.rotation.z = t * .12; }, wheelOf(13, 14, '#f4ead4', '#e8584a'), { at: [55, 15.5, -7] }); for (let i = 0; i < 14; i++) spin(a, (m, t) => { const q = t * .12 + i * PI / 7; m.position.set(55 + Math.cos(q) * 13, 15.5 + Math.sin(q) * 13, -7); }, b => { b.box(1.8, .9, 1.6, 0, -2, 0, C6[i % 6]); b.cyl(0, 1.3, .7, 0, -.6, 0, C6[(i + 3) % 6], { seg: 8 }); for (const x of [-.7, .7]) b.bar([x, -1.2, .6], [x * .6, -.4, 0], .04, '#f4ead4'); for (const x of [-.4, .4]) { b.box(.3, .5, .3, x, -1.3, 0, C6[(i * 2 + (x > 0 ? 1 : 0)) % 6]); b.sph(.16, x, -.66, 0, '#d8a078', { seg: 6 }); } });
-  keep(a, b => { for (const z of [-9.4, -4.6]) for (const e of [-6, 6]) b.bar([55 + e, 0, z], [55, 15.5, z], .3, '#3aa0d0', { seg: 7 }); b.box(16, .4, 7, 55, 0, -7, '#e8dcc4'); });
-  // the carousel, whole, turning
-  spin(a, (m, t) => { m.rotation.y = t * .34; }, b => { b.cyl(5.4, 5.6, .5, 0, .2, 0, '#f0c040', { seg: 30 }); b.cyl(.9, .9, 5, 0, .7, 0, '#f4ead4', { seg: 12 }); b.cyl(.2, 6, 2, 0, 5.2, 0, '#e8584a', { seg: 16 }); seq(16, i => { const q = i * PI / 8; b.box(.5, .9, .08, Math.sin(q) * 5.9, 4.5, Math.cos(q) * 5.9, i % 2 ? '#f4ead4' : '#3aa0d0', { ry: q }); b.sph(.12, Math.sin(q) * 5.95, 5.4, Math.cos(q) * 5.95, '#ffe9a0', { glow: 1.6, seg: 5 }); }); seq(12, i => { const q = i * PI / 6, r = i % 2 ? 4.5 : 3, x = Math.cos(q) * r, z = Math.sin(q) * r, y = 1.3 + (i % 3) * .3; b.bar([x, .7, z], [x, 5.2, z], .05, '#d8a84a', ME); b.box(.5, .5, 1.2, x, y, z, ['#f4ead4', '#c98a5a', '#8a8f98'][i % 3], { ry: -q }); b.sph(.24, x - Math.sin(q) * .8, y + .8, z + Math.cos(q) * .8, ['#f4ead4', '#c98a5a', '#8a8f98'][i % 3], { seg: 7 }); b.box(.3, .5, .3, x, y + .5, z, C6[i % 6]); b.sph(.17, x, y + 1.2, z, '#d8a078', { seg: 6 }); }); }, { at: [-6, 0, 8.6] });
+  let timeAt;
+  const coaster = ride(a, [car('#e8584a'), car('#e8584a'), car('#e8584a'), car('#e8584a'), car('#e8584a'), car('#e8584a')], p, { mat:marquee, n: 6, gap: 2.4, speed: t => timeAt(t), dy: .1 });
+  timeAt=coasterTiming(coaster.curve);
+  keep(a, b => {
+    track(b,coaster.curve,{n:330,gauge:1.3,col:'#e8584a',r:.12,post:7,pc:'#f4ead4',floor:0});
+    for(let i=0;i<165;i++){
+      const p=coaster.curve.getPointAt(i/165);
+      b.sph(.105,p.x,p.y-.1,p.z,i%4===0 ? '#ff6383' : '#ffc166',bulb);
+    }
+  },{mat:marquee});
+  spin(a,(m,t)=>{m.rotation.z=t*.12;},b=>{
+    wheelOf(13,14,'#f4ead4','#e8584a')(b);
+    for(const z of [-1.1,1.1]){
+      const e=Math.sign(z);
+      b.tor(13,.088,0,0,z+e*.15,'#ffd680',{...strip,seg:84});
+      b.tor(10.92,.057,0,0,z+e*.066,'#58d3ff',{...strip,seg:70});
+      b.tor(.95,.113,0,0,z+e*.54,'#ffc252',{...strip,seg:28});
+      b.rod(.45,.16,0,0,z+e*.54,'z','#ffa855',{...strip,seg:20});
+      for(let i=0;i<14;i++){
+        const angle=i*PI/7, dx=Math.cos(angle), dy=Math.sin(angle);
+        const col=i%2 ? '#f65d89' : '#50d7ff';
+        b.bar([dx,dy,z+e*.064],[dx*10.88,dy*10.88,z+e*.064],.052,col,strip);
+        for(let j=1;j<=6;j++){
+          const a=angle+j*PI/42;
+          b.sph(.125,Math.cos(a)*13,Math.sin(a)*13,z+e*.22,'#fff2bc',bulb);
+          if(j<6) b.sph(.119,dx*(1.15+j*1.73),dy*(1.15+j*1.73),z+e*.12,col,bulb);
+        }
+      }
+    }
+  },{at:[55,15.5,-7],mat:marquee});
+  for (let i = 0; i < 14; i++) spin(a, (m, t) => { const q = t * .12 + i * PI / 7; m.position.set(55 + Math.cos(q) * 13, 15.5 + Math.sin(q) * 13, -7);
+    m.rotation.z=.021*Math.cos(q)+.036*Math.sin(t*2.35+i*2.2);
+  }, b => {
+    b.rod(.09,2.38,0,0,0,'z','#415465',{seg:9});
+    for(const z of [-1.17,1.17]) b.sph(.135,0,0,z,'#fff1c8',{glow:.74,seg:7});
+    b.tor(1.24,.043,0,-.565,0,'#ffd79a',{...strip,rx:H,seg:16});
+    for(const z of [-.811,.811]){
+      b.box(1.79,.059,.03,0,-1.2,z,'#ffd391',strip);
+      for(const x of [-.74,.74]) b.sph(.07,x,-1.82,z,'#fff3c8',bulb);
+    }
+    b.box(1.8, .9, 1.6, 0, -2, 0, C6[i % 6]); b.cyl(0, 1.3, .7, 0, -.6, 0, C6[(i + 3) % 6], { seg: 8 }); for (const x of [-.7, .7]) b.bar([x, -1.2, .6], [x * .6, -.4, 0], .04, '#f4ead4'); for (const x of [-.4, .4]) { b.box(.3, .5, .3, x, -1.3, 0, C6[(i * 2 + (x > 0 ? 1 : 0)) % 6]); b.sph(.16, x, -.66, 0, '#d8a078', { seg: 6 }); } }, {mat:marquee});
+  keep(a, b => { for (const z of [-9.4, -4.6]) for (const e of [-6, 6]) b.bar([55 + e, 0, z], [55, 15.5, z], .3, '#3aa0d0', { seg: 7 }); b.box(16,.4,7,55,0,-7,'#e8dcc4');
+    for(const z of [-9.4,-4.6]) for(const e of [-6,6]){
+      const z2=z+(z<-7 ? -.29 : .29);
+      b.bar([55+e,.45,z2],[55,15.5,z2],.058,'#5ad4ff',strip);
+    }
+  },{mat:marquee});
+  // The poles turn with the deck. Three phase groups slide on the poles.
+  spin(a, (m, t) => { m.rotation.y = -t * .34; }, b => { b.cyl(5.4, 5.6, .5, 0, .2, 0, '#f0c040', { seg: 30 }); b.cyl(.9, .9, 5, 0, .7, 0, '#f4ead4', { seg: 12 }); b.cyl(.2, 6, 2, 0, 5.2, 0, '#e8584a', { seg: 16 }); seq(16, i => { const q = i * PI / 8; b.box(.5, .9, .08, Math.sin(q) * 5.9, 4.5, Math.cos(q) * 5.9, i % 2 ? '#f4ead4' : '#3aa0d0', { ry: q }); b.sph(.12, Math.sin(q) * 5.95, 5.4, Math.cos(q) * 5.95, '#ffe9a0', { glow: 1.6, seg: 5 }); });
+    for(const [r,h,c] of [[5.56,.36,'#ff9762'],[5.42,.66,'#ffdc86'],[5.95,5.25,'#ffd58b']])
+      b.tor(r,.069,0,h,0,c,{...strip,rx:H,seg:64});
+    for(let i=0;i<16;i++){
+      const q=i*PI/8, x=Math.sin(q), z=Math.cos(q);
+      b.bar([x*.13,7.27,z*.13],[x*6.02,5.24,z*6.02],.042,i%2 ? '#ffd777' : '#ff9761',strip);
+      for(let j=1;j<=4;j++){
+        const r=j*1.25;
+        b.sph(.093,x*r,7.34-r*.343,z*r,'#ffdfa2',bulb);
+      }
+    }
+    for(let i=0;i<48;i++){
+      const q=i*PI/24;
+      b.sph(.089,Math.sin(q)*5.56,.47,Math.cos(q)*5.56,i%2 ? '#fff1aa' : '#ff8655',bulb);
+    }
+    b.sph(.325,0,7.36,0,'#ffc44c',{...bulb,seg:10});
+    seq(12,i=>{
+      const q=i*PI/6, r=i%2 ? 4.5 : 3, x=Math.cos(q)*r, z=Math.sin(q)*r;
+      b.bar([x,.7,z],[x,5.25,z],.05,'#d8a84a',ME);
+      b.cyl(.17,.24,.14,x,.7,z,'#f4ead4',{seg:8});
+    });
+  }, { at: [-6,0,8.6],mat:marquee });
+  seq(3,j=>spin(a,(m,t)=>{
+    m.rotation.y=-t*.34;
+    m.position.y=1.69+.33*Math.sin(t*2.6+j*2*PI/3);
+  },b=>{
+    for(let i=j;i<12;i+=3){
+      const q=i*PI/6, r=i%2 ? 4.5 : 3, c=Math.cos(q), s=Math.sin(q);
+      const at=(d,h,z=0)=>[(r+z)*c-s*d,h,(r+z)*s+c*d];
+      const coat=['#f4ead4','#c98a5a','#8a8f98'][j];
+      b.sph(.36,...at(0,.27),coat,{ry:-q,sz:1.9,seg:9});
+      b.bar(at(.4,.36),at(.68,.89),.19,coat,{seg:8});
+      b.sph(.22,...at(.79,.88),coat,{ry:-q,sz:1.48,seg:8});
+      b.bar(at(-.54,.38),at(-.92,-.13),.1,WD2,{seg:7});
+      for(const e of [-1,1]){
+        b.sph(.035,...at(.84,.93,.205*e),DK,{seg:5});
+        b.bar(at(.65,1,.1*e),at(.57,1.21,.1*e),.061,coat,{seg:5});
+        for(const k of [-1,1]){
+          const foot=at(.6*k,-.22+e*k*.12,e*.16);
+          b.bar(at(.34*k,.19,e*.16),foot,.083,coat,{seg:6});
+          b.sph(.09,...foot,DK,{seg:6});
+        }
+      }
+      b.box(.4,.52,.33,...at(-.19,.55),C6[i%6],{ry:-q});
+      b.sph(.17,...at(-.19,1.2),'#d8a078',{seg:7});
+    }
+  },{at:[-6,0,8.6],mat:marquee}));
   // a drop tower and swinging ship
-  keep(a, b => { truss(b, [36, 0, -5], [36, 30, -5], 1.6, 1.6, '#3aa0d0', { r: .12 }); b.cyl(0, 1.4, 2, 36, 30, -5, '#f0c040'); }); spin(a, (m, t) => { const u = (t * .1) % 1; m.position.set(36, u < .5 ? lerp(1, 27, u / .5) : u < .62 ? 27 : u < .68 ? lerp(27, 4, ((u - .62) / .06) ** 2) : u < .74 ? lerp(4, 8, Math.sin((u - .68) / .06 * PI) * .6) : lerp(4, 1, (u - .74) / .26), -5); }, b => { b.box(3.4, .4, 3.4, 0, 0, 0, '#e8584a'); seq(8, i => { const q = i * PI / 4, x = Math.sin(q) * 2, z = Math.cos(q) * 2; b.box(.7, 1, .5, x, .3, z, '#f0c040', { ry: q }); b.box(.4, .5, .3, x * 1.2, .7, z * 1.2, C6[i % 6]); b.sph(.17, x * 1.2, 1.4, z * 1.2, '#d8a078', { seg: 6 }); }); });
-  keep(a, b => { for (const z of [-9, -4]) for (const e of [-4, 4]) b.bar([-26 + e, 0, z], [-26, 11, z], .24, '#f4ead4'); }); spin(a, (m, t) => { m.rotation.z = Math.sin(t * .9) * .9; }, b => { b.bar([0, 0, -2.2], [0, 0, 2.2], .2, '#f0c040'); for (const e of [-3, 3]) b.bar([0, 0, 0], [e, -7.6, 0], .12, '#f4ead4'); b.box(8, .9, 2.4, 0, -8.6, 0, '#7a4a2a'); for (const e of [-1, 1]) { b.bar([e * 3.6, -8.2, 0], [e * 5.4, -6.6, 0], .8, '#7a4a2a', { seg: 6 }); b.sph(.5, e * 5.6, -6.2, 0, '#f0c040', { seg: 7 }); } seq(8, i => { b.box(.4, .6, .4, -2.6 + (i % 4) * 1.7, -7.7, i < 4 ? -.6 : .6, C6[i % 6]); b.sph(.18, -2.6 + (i % 4) * 1.7, -6.9, i < 4 ? -.6 : .6, '#d8a078', { seg: 6 }); }); }, { at: [-26, 11, -6.5] });
+  keep(a, b => { truss(b, [36, 0, -5], [36, 30, -5], 1.6, 1.6, '#3aa0d0', { r: .12 }); b.cyl(0,1.4,2,36,30,-5,'#f0c040');
+    for(const x of [35.1,36.9]) for(const z of [-5.9,-4.1]) {
+      b.bar([x,.5,z],[x,30,z],.05,'#55cfff',strip);
+      for(let i=1;i<=29;i++) b.sph(.115,x,i,z,i%3 ? '#80e7ff' : '#fff1c1',bulb);
+    }
+    b.sph(.32,36,32,-5,'#ff6060',bulb);
+  },{mat:marquee}); spin(a, (m, t) => {
+    const u=t%14, fall=u-9;
+    // Two seconds under gravity, then a 6.4 m brake run that starts
+    // at the same velocity and finishes at rest on the platform.
+    const brake=Math.max(0,1-(fall-2)*19.6/12.8);
+    const h=fall<0 ? 1+26*THREE.MathUtils.smoothstep(u,0,7.5)
+      : fall<2 ? 27-4.9*fall*fall : 1+6.4*brake*brake;
+    m.position.set(36,h,-5);
+  }, b => { b.tor(2.06,.08,0,.2,0,'#ff9761',{...strip,rx:H,seg:16}); b.box(3.4, .4, 3.4, 0, 0, 0, '#e8584a'); seq(8, i => { const q = i * PI / 4, x = Math.sin(q) * 2, z = Math.cos(q) * 2; b.box(.7, 1, .5, x, .3, z, '#f0c040', { ry: q }); b.box(.4, .5, .3, x * 1.2, .7, z * 1.2, C6[i % 6]); b.sph(.17, x * 1.2, 1.4, z * 1.2, '#d8a078', { seg: 6 }); }); }, {mat:marquee});
+  keep(a, b => { for (const z of [-9, -4]) for (const e of [-4, 4]) b.bar([-26 + e, 0, z], [-26, 11, z], .24, '#f4ead4'); }); spin(a, (m, t) => { m.rotation.z = Math.sin(t * .9) * .9; }, b => { b.bar([0, 0, -2.2], [0, 0, 2.2], .2, '#f0c040'); for (const e of [-3, 3]) b.bar([0, 0, 0], [e, -7.6, 0], .12, '#f4ead4'); b.box(8, .9, 2.4, 0, -8.6, 0, '#7a4a2a'); for (const e of [-1, 1]) { b.bar([e * 3.6, -8.2, 0], [e * 5.4, -6.6, 0], .8, '#7a4a2a', { seg: 6 }); b.sph(.5, e * 5.6, -6.2, 0, '#f0c040', { seg: 7 }); } seq(8, i => { b.box(.4, .6, .4, -2.6 + (i % 4) * 1.7, -7.7, i < 4 ? -.6 : .6, C6[i % 6]); b.sph(.18, -2.6 + (i % 4) * 1.7, -6.9, i < 4 ? -.6 : .6, '#d8a078', { seg: 6 }); }); }, { at: [-26, 11, -6.5],mat:marquee });
   // stalls, castle, trees, crowds
   a.house({ x0: -76, x1: -58, y0: 0, y1: 9, z0: -10, z1: -2, wall: [14, '#f0d8e4', '#dcb8cc'], roof: 'flat', rc: '#c89ab4', trim: '#f0c040', more: b => { for (const [x, z, h, c] of [[-76, -2, 14, '#5a7ad0'], [-58, -2, 14, '#5a7ad0'], [-76, -10, 17, '#8a5ac0'], [-58, -10, 17, '#8a5ac0'], [-67, -6, 22, '#d868a8']]) tower(b, x, z, x === -67 ? 2.6 : 1.8, 0, h, '#f4e4ec', { roof: c, band: '#f0c040', win: '#7ab0d0', nw: 4 }); b.box(4, 5.4, .4, -67, 0, -1.7, '#7a4a5a'); } });
   a.out(() => { a.build(b => { b.box(168, .1, 6, 0, 0, 1.6, '#e8d4b0'); b.box(168, .1, 3, 0, 0, -11, '#e8d4b0'); seq(34, i => { b.cyl(.06, .08, 3.6, -82 + i * 5, 0, 4.9, '#f4ead4'); b.sph(.2, -82 + i * 5, 3.8, 4.9, '#ffe9a0', { glow: 1.4, seg: 7 }); if (i < 33) seq(4, k => b.box(.34, .4, .03, -81 + i * 5 + k, 3.2 - Math.sin((k + 1) / 5 * PI) * .5, 4.9, C6[(i + k) % 6])); }); });
-    a.set([-50, -44, -38, -18, 10, 16, 22, 28, 74, 80].map((x, i) => ['tpStall', x, .1, -1.6, 0, C6[i % 6]])); a.set([['tpFloss', -47, .1, -.6], ['tpBall', -20, .1, 1.4], ['tpHook', 13, .1, .6], ['tpBall', 25, .1, .4], ['tpFloss', 77, .1, 0], ['tpCannon', 7.6, .1, 9, .4], ['souvenir', 30, .1, 9], ['zCart', -40, .1, 10]]); a.c.scatter(['tree', 'zHedge', 'zFlow', 'bush', 'zFlow'], [-84, 84], [-32, -9], 0, 70, { tint: ['#5aa04a', '#6ab05a', '#4a9048'], s: [.8, 1.2] }); a.c.scatter(['zFlow', 'zHedge', 'bush'], [-84, 84], [6, 15], 0, 36, { tint: ['#5aa04a', '#6ab05a'] }); });
+    a.set([-50, -44, -38, -18, 10, 16, 22, 28, 74, 80].map((x, i) => ['tpStall', x, .1, -1.6, 0, C6[i % 6]])); a.set([['tpFloss', -47, .1, -.6], ['tpBall', -20, .1, 1.4], ['tpHook', 13, .1, .6], ['tpBall', 25, .1, .4], ['tpFloss', 77, .1, 0], ['tpCannon', 7.6, .1, 9, .4], ['souvenir', 30, .1, 9], ['zCart', -40, .1, 10]]); a.c.scatter(['tree', 'zHedge', 'zFlow', 'bush', 'zFlow'], [-84, 84], [-32, -9], 0, 70, { tint: ['#5aa04a', '#6ab05a', '#4a9048'], s: [.8, 1.2] }); a.c.scatter(['zFlow', 'zHedge', 'bush'], [-84, 84], [6, 15], (x,z) => Math.hypot(x+6,z-8.6)<6.65 ? null : 0, 36, { tint: ['#5aa04a', '#6ab05a'] }); });
   a.folk(['tpvis', 'tpkid', 'tpvis', 'tpops', 'tpkid', 'tpmas', 'tpcoo', 'tpkid'], [-82, 82], [-.4, 4.4], .1, 74, ['walk', 'walk', 'wave', 'look', 'eat', 'dance'], PK, ['Queue: 90 minutes. Ride: 90 seconds. Again!', 'Tall enough since this morning. Stood very straight.', 'Holds everyone’s bags. It is his favourite ride.', '“Arms up! Hats off! Teeth in!”', 'Third candyfloss. First regret.', 'Inside the bear: a very hot student of law.', 'Spins sugar into clouds. Never sees a real one.', 'Won a goldfish. Named it Prize.', 'Lost her voice on the first drop. It is still up there.', 'Says he was not scared. Has not let go of the bar.', 'Found his mother. She had not noticed.', 'Counts children on, counts children off. Same number. Good.'], { tool: ['', '', 'bag', '', '', '', 'tray', ''] }); a.folk(['tpvis', 'tpkid', 'tpmec'], [-80, 80], [6.4, 13], 0, 20, ['walk', 'sit', 'look'], PK, ['Map upside down. Has found the toilets three times.', 'Picnic. A seagull has joined. Now there is no picnic.', 'Knows every bolt of the coaster. By first name.']); a.zone(PK, -86, 86, 0, 12, -30, 15);
   a.spot(PK, 0, 9, -4, 90, -8, 12, undefined, 'Eleven rides, four thousand screams an hour, one lost shoe a day.'); a.spot('Big coaster', -46, 18, -20, 58, -14, 6, undefined, 'Thirty-three metres up, very quickly not.'); a.spot('Giant wheel', 55, 14, -6, 46, 12, 4, undefined, 'The slowest ride, and the best kisses.'); a.spot('Carousel', -6, 3.4, 8, 24, 0, 10, 17, 'Twelve horses. All of them always win.');
 }

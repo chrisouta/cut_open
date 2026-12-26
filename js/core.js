@@ -5,6 +5,7 @@
 // +z = toward the viewer, where the cut comes from. Ships are modelled "flat"; the vertex shader
 // bends them to their sheer (the sweep of the decks up toward bow and stern), so rooms can be boxes.
 import * as THREE from 'three';
+import { finishMap, FINISH, SURFACES } from './finishes.js';
 
 export const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export const lerp = (a, b, t) => a + (b - a) * t;
@@ -32,7 +33,13 @@ const DEF = {
 export const M = { ...DEF };
 export const hb = (x, y) => M.hb(x, y);
 export const sheer = (x, y) => { const [f, a, h, e] = M.sheer, [y0, r] = M.sheerY; return f || a ? (x > 0 ? f : a) * (Math.abs(x) / h) ** e * clamp((y - y0) / r, 0, 1) : 0; };
-const patched = [];
+const patched = new Set();
+function forgetMaterial() { patched.delete(this); }
+export function watch(m) {
+  patched.add(m);
+  m.addEventListener('dispose', forgetMaterial);
+  return m;
+}
 export function setModel(form) {
   for (const k in M) delete M[k];
   Object.assign(M, DEF, form); for (const k of ['zone', 'cut', 'bounds', 'sun']) M[k] = { ...DEF[k], ...form[k] };
@@ -182,85 +189,10 @@ vec3 rk(vec3 c,vec2 p){
   c=big(c,p,1.);c*=1.+(dh(floor(p*34.))-.5)*.26*k2;c*=1.+(dn(p*5.)-.5)*.14*k1;return c;}
 `;
 
-const PATTERNS = /* glsl */`
+const FACETS = /* glsl */`
 float ln(float v,float w){float f=fwidth(v);float d=abs(fract(v-.5)-.5);return (1.-smoothstep(w,w+f*1.2,d))*clamp(1.-f*2.2,0.,1.);}
 float h1(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5);}
 float hs(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);float a=mix(mix(h1(i),h1(i+vec2(1.,0.)),f.x),mix(h1(i+vec2(0.,1.)),h1(i+vec2(1.,1.)),f.x),f.y);return clamp((a-.5)*1.35+.5,0.,1.);}
-// pattern: q = metres across the face, sz = face size, a/b = the two colours
-vec3 pattern(float id,vec2 q,vec2 sz,vec3 a,vec3 b){
-  float fw=max(fwidth(q.x),fwidth(q.y));
-  if(id<.5) return a;
-  if(id<1.5){ // planking along x
-    vec2 u=vec2(q.x/4.,q.y/.18);float r=floor(u.y);
-    float t=h1(vec2(r,floor(u.x+h1(vec2(r,3.)))));
-    vec3 c=mix(a,b,t*.55*clamp(1.-fw*5.,0.25,1.));
-    return mix(c,b*.45,ln(u.y,.05)*.8);}
-  if(id<2.5){ // checker tile
-    vec2 u=q/.45;float k=mod(floor(u.x)+floor(u.y),2.);k=mix(k,.5,clamp(fw*3.,0.,1.));
-    return mix(a,b,k)*(1.-.35*max(ln(u.x,.02),ln(u.y,.02)));}
-  if(id<3.5){ // carved panelling with wainscot
-    float y=q.y;vec3 c=a;
-    float n=max(1.,floor(sz.x/.85+.5));float px=fract(q.x/sz.x*n);float dx=min(px,1.-px)*sz.x/n;
-    float lo=step(y,.95);float dy=lo>.5?min(y-.14,.88-y):min(y-1.04,sz.y-.32-y);
-    float d=min(dx-.07,dy);float e=max(fw,.012);
-    float inr=smoothstep(0.,e,d);c=mix(a,b,inr*.55);
-    c*=1.+.28*(smoothstep(0.,e,d)-smoothstep(.035,.035+e,d))*clamp(1.-fw*9.,0.,1.);
-    c=mix(c,b*1.25,smoothstep(e,0.,abs(y-.98)-.02));
-    c=mix(c,b*1.3,step(sz.y-.24,y)*(.6+.4*step(.5,fract(q.x*4.))*clamp(1.-fw*8.,0.,1.)));
-    return c;}
-  if(id<4.5){ // striped wallpaper over a white dado
-    float s=step(.5,fract(q.x/.3));s=mix(s,.5,clamp(fw*5.,0.,1.));
-    vec3 c=mix(a,b,s*.75);
-    vec2 u=vec2(q.x/.3-.25,q.y/.3);vec2 g=fract(u)-.5;c=mix(c,b*.8,smoothstep(.13,.08,length(g))*clamp(1.-fw*12.,0.,1.));
-    vec3 w=vec3(.82,.79,.72);
-    c=mix(c,w,step(q.y,.85));c=mix(c,w*.7,smoothstep(.03,0.,abs(q.y-.87)));
-    c=mix(c,w,step(sz.y-.2,q.y));return c;}
-  if(id<5.5){ // riveted steel plate
-    vec2 u=vec2(q.x/2.4+.5*mod(floor(q.y/1.25),2.),q.y/1.25);
-    vec3 c=a*(.95+.1*h1(floor(u)));
-    c=mix(c,b,.55*max(ln(u.x,.006),ln(u.y,.010)));
-    vec2 r=vec2(fract(q.x/.14)-.5,(fract(u.y)-.06)*1.25/.14);
-    c*=1.-.35*smoothstep(.32,.18,length(r))*clamp(1.-fw*14.,0.,1.);
-    float st=h1(vec2(floor(q.x*3.),1.));c*=1.-.12*st*smoothstep(0.,.9,1.-fract(u.y));return c;}
-  if(id<6.5){ // glazed tile with a patterned frieze
-    vec2 u=q/.16;vec3 c=mix(a,b,.25*h1(floor(u))*clamp(1.-fw*6.,0.,1.));
-    c*=1.-.3*max(ln(u.x,.05),ln(u.y,.05));
-    float z=step(1.25,q.y)*step(q.y,1.65);
-    vec2 g=abs(fract(q/.4)-.5);float m=step(g.x+g.y,.32);m=mix(m,.5,clamp(fw*4.,0.,1.));
-    return mix(c,mix(b,vec3(.75,.6,.25),m),z);}
-  if(id<7.5){ // carpet
-    vec2 u=q/1.1;vec2 g=fract(u)-.5;float r=length(g);float an=atan(g.y,g.x);
-    float m=smoothstep(.02,-.02,r-.3-.06*cos(an*8.))-smoothstep(.02,-.02,r-.2-.04*cos(an*8.))+smoothstep(.02,-.02,r-.09);
-    vec2 g2=fract(u+.5)-.5;m+=smoothstep(.02,-.02,abs(g2.x)+abs(g2.y)-.14);
-    m=mix(m,.3,clamp(fw*2.,0.,1.));
-    vec2 e=min(q,sz-q);float bd=step(min(e.x,e.y),.3);
-    return mix(mix(a,b,clamp(m,0.,1.)*.8),b,bd*.75*step(1.8,min(sz.x,sz.y)));}
-  if(id<8.5){ // linoleum tile, dining saloon
-    vec2 u=q/.9;vec2 g=abs(fract(u)-.5);float k=step(max(g.x,g.y),.34);float s=step(g.x+g.y,.3);
-    k=mix(k,.5,clamp(fw*1.5,0.,1.));s=mix(s,.3,clamp(fw*1.5,0.,1.));
-    vec3 c=mix(a,b,k);return mix(c,vec3(.80,.72,.56),s*.9);}
-  if(id<9.5){ // firebrick
-    vec2 u=vec2(q.x/.3+.5*mod(floor(q.y/.11),2.),q.y/.11);
-    return mix(mix(a,b,h1(floor(u))*.6),a*.35,max(ln(u.x,.04),ln(u.y,.1))*.8);}
-  if(id<10.5){ // chequer plate / grating
-    vec2 u=q/.12;float k=max(ln(u.x,.18),ln(u.y,.18));return mix(a,b,k*.8);}
-  if(id<11.5){ // tongue-and-groove boarding, painted
-    vec3 c=mix(a,a*.62,ln(q.x/.16,.05)*.8);c=mix(c,b,step(q.y,1.1)*.8);
-    return mix(c,b*.6,smoothstep(.03,0.,abs(q.y-1.12)));}
-  if(id<12.5){ // parquet
-    vec2 u=q/.5;float k=mod(floor(u.x)+floor(u.y),2.);vec2 f=k>.5?u:u.yx;
-    float t=h1(vec2(floor(f.x*5.),floor(f.y)));return mix(mix(a,b,t*.7*clamp(1.-fw*4.,0.2,1.)),b*.5,ln(f.x*5.,.05)*.5);}
-  if(id>13.5&&id<14.5){ // coursed stone blocks
-    float r=floor(q.y/.42);vec2 u=vec2(q.x/.95+.5*mod(r,2.)+.2*h1(vec2(r,7.)),q.y/.42);vec3 c=mix(a,b,h1(floor(u)));c*=.95+.09*h1(floor(q*4.));return c*(1.-.32*max(ln(u.x,.03),ln(u.y,.06)));}
-  if(id>14.5&&id<15.5){ // timber frame with plaster between
-    vec2 g=vec2(fract(q.x/1.5+.5)-.5,fract(q.y/1.45+.5)-.5)*vec2(1.5,1.45);float k=step(abs(g.x),.09)+step(abs(g.y),.09);float cel=floor(q.x/1.5+.5)+floor(q.y/1.45+.5);vec2 f=vec2(fract(q.x/1.5),fract(q.y/1.45));float dg=h1(vec2(floor(q.x/1.5),floor(q.y/1.45)));if(dg>.6)k+=step(abs(f.x-(dg>.8?f.y:1.-f.y)),.07);
-    return mix(a*(.95+.08*h1(floor(q*5.))),b,clamp(k,0.,1.));}
-  if(id>15.5&&id<16.5){ // thatch, shingles or tiles in rows
-    float r=floor(q.y/.3);vec2 u=vec2(q.x/.26+.5*mod(r,2.),q.y/.3);vec3 c=mix(a,b,h1(floor(u)));return c*(1.-.4*smoothstep(.75,1.,fract(u.y))-.2*ln(u.x,.05));}
-  // girder plate with lightening holes
-  vec2 g=vec2((fract(q.x/1.83)-.5)*1.83,q.y-sz.y*.5);float o=smoothstep(1.,.92,length(g/vec2(.55,.42)));
-  return mix(a,b,o);
-}
 `;
 
 // fine grain, wear and relief laid over the flat colours, faded out before it could shimmer
@@ -268,12 +200,6 @@ const DETAIL = /* glsl */`
 float dh(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float dn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(dh(i),dh(i+vec2(1.,0.)),f.x),mix(dh(i+vec2(0.,1.)),dh(i+vec2(1.,1.)),f.x),f.y);}
 vec2 dq(vec3 p,vec3 n){vec3 a=abs(n);return a.y>max(a.x,a.z)?p.xz:(a.x>a.z?p.zy:p.xy);}
-vec3 kitWear(vec3 c,vec3 p,vec3 n,float mt,float outd){
-  vec2 q=dq(p,n);float fw=max(fwidth(q.x),fwidth(q.y)),k1=clamp(1.-fw*9.,0.,1.),k2=clamp(1.-fw*1.1,0.,1.),v=1.;
-  if(k2>0.){v+=(dn(q*1.7+3.)*.6+dn(q*.42)*.4-.5)*.17*k2;if(outd>.5&&abs(n.y)<.6)v*=1.-.13*smoothstep(.35,.9,dn(vec2(q.x*2.1,q.y*.13)))*k2;}
-  if(k1>0.){float s=max(c.r,max(c.g,c.b))+1e-3,rg=(c.r-c.g)/s,br=smoothstep(.15,.40,(c.r-c.b)/s)*smoothstep(.10,.25,rg)*(1.-smoothstep(.70,.82,rg))*(1.-step(.4,mt));
-    float gr=dn(vec2(q.x*2.2,q.y*34.))*.65+dn(vec2(q.x*6.,q.y*95.))*.35;v*=1.+mix((dn(q*30.)-.5)*.10,(gr-.5)*.50,br)*k1;if(mt>.4)v*=1.+(dn(vec2(q.x*3.,q.y*80.))-.5)*.26*k1;}
-  return c*v;}
 vec3 bump(vec3 N,vec3 P,float h,float k){vec3 sx=dFdx(P),sy=dFdy(P),r1=cross(sy,N),r2=cross(N,sx);float d=dot(sx,r1),ad=abs(d);if(ad<1e-10)return N;vec2 g=clamp(vec2(dFdx(h),dFdy(h)),-.25,.25);vec3 o=(g.x*r1+g.y*r2)*k/ad;float l=length(o);if(l>.9)o*=.9/l;return normalize(N-sign(d)*o);}
 `;
 // what a wall or floor is made of, seen where the cut goes through it: planks, blocks, plate, or concrete with its bars
@@ -291,14 +217,19 @@ vec3 section(float id,vec2 p,float th,vec3 a,float k){
 
 export function patch(mat, o = {}) {
   mat.side = o.side ?? THREE.DoubleSide;
+  // Model-specific maps can also be attached through an injected shader uniform.
+  if (o.uniforms) mat.modelUniforms = o.uniforms;
   mat.onBeforeCompile = s => {
+    patched.add(mat);
     Object.assign(s.uniforms, U, o.uniforms || {});
+    const patterns = o.surface || (o.hull && o.fColor?.includes('pattern('));
+    if (o.kit || patterns) s.uniforms.tFinish = finishMap;
     let v = s.vertexShader, f = s.fragmentShader;
     v = v.replace('#include <common>', `#include <common>
       ${GLSL_COMMON}
       varying vec3 vF; varying vec3 vN2; varying vec3 vMt;
       ${o.kit ? 'attribute vec3 aM;varying vec3 vLp;varying vec3 vLn;' : ''}
-      ${o.surface ? 'attribute vec3 iS;attribute vec3 iA;attribute vec3 iB;attribute vec3 iP;varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;varying vec2 vTh;' : ''}
+      ${o.surface ? 'attribute vec3 iS;attribute vec3 iA;attribute vec3 iB;attribute vec4 iP;varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;varying vec2 vTh;' : ''}
       ${o.kit || o.surface ? '' : 'attribute float aR;'}
       ${o.vHead || ''}`);
     if (o.vNormal) v = v.replace('#include <beginnormal_vertex>', o.vNormal);
@@ -328,13 +259,14 @@ export function patch(mat, o = {}) {
       ${o.surface ? `
         vec3 lp=position*iS; vec3 an=abs(normal);
         if(an.y>.5){vQ=lp.xz+iS.xz*.5;vSz=iS.xz;} else if(an.z>.5){vQ=lp.xy+iS.xy*.5;vSz=iS.xy;} else {vQ=lp.zy+iS.zy*.5;vSz=iS.zy;}
-        vA=iA;vB=iB;vPat=iP.x;vCapK=iP.y;vTh=vec2(min(iS.x,min(iS.y,iS.z)),iP.z);` : ''}
+        if(an.x<.5&&iP.w>0.){vQ.x+=iP.z;vSz.x=iP.w;}
+        vA=iA;vB=iB;vPat=iP.x;vCapK=iP.y;vTh=vec2(min(iS.x,min(iS.y,iS.z)),step(iP.w,-.5));` : ''}
       ${o.kit ? 'vLp=transformed;vLn=objectNormal;' : ''}
       ${o.vPost || ''}
       wp4.y+=sheerF(vF);
       vec4 mvPosition=viewMatrix*wp4;
       gl_Position=projectionMatrix*mvPosition;
-      {float zr=${o.kit ? 'floor(aM.z*.5)' : o.surface ? '5.+clamp(floor(log2(max(iS.x*iS.y,max(iS.y*iS.z,iS.x*iS.z)))*.5),0.,4.)+.5*step(.5,fract(dot(instanceMatrix[3].xyz,vec3(.713,.377,.531))))' : `${(o.layer ?? 10).toFixed(1)}+aR`};
+      {float zr=${o.kit ? 'floor(mod(aM.z,16.)*.5)' : o.surface ? '5.+clamp(floor(log2(max(iS.x*iS.y,max(iS.y*iS.z,iS.x*iS.z)))*.5),0.,4.)+.5*step(.5,fract(dot(instanceMatrix[3].xyz,vec3(.713,.377,.531))))' : `${(o.layer ?? 10).toFixed(1)}+aR`};
       ${o.cap === false || o.noclip ? '' : 'if(dot(vN2,wp4.xyz-cameraPosition)>0.)zr-=5.;'}
       gl_Position.z+=zr*4.8e-7*gl_Position.w;}   // which of two surfaces in one plane is in front, see layer() in kit.js; the inside of a cut solid comes before what it touches
       ${o.cull || o.cullR ? 'if(gone) gl_Position=vec4(2.,2.,2.,1.);' : ''}
@@ -346,24 +278,36 @@ export function patch(mat, o = {}) {
     f = f.replace('#include <common>', `#include <common>
       ${GLSL_COMMON}
       varying vec3 vF; varying vec3 vN2; varying vec3 vMt;
-      ${o.surface ? 'varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;varying vec2 vTh;' + PATTERNS + DETAIL + SECTION : ''}
-      ${o.hull ? PATTERNS + DETAIL : ''}${o.kit ? 'varying vec3 vLp;varying vec3 vLn;' + DETAIL : ''}
+      ${o.hull || o.surface ? FACETS : ''}
+      ${o.hull || o.surface || o.kit ? DETAIL : ''}
+      ${o.kit || patterns ? FINISH : ''}
+      ${patterns ? SURFACES : ''}
+      ${o.surface ? 'varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;varying vec2 vTh;' + SECTION : ''}
+      ${o.kit ? 'varying vec3 vLp;varying vec3 vLn;' : ''}
       ${/\b(rk|big)\(/.test((o.fColor || '') + (o.capColor || '')) ? GROUND : ''}
       ${o.fHead || ''}`);
     f = f.replace('#include <clipping_planes_fragment>', `
       ${o.cull || o.noclip ? '' : o.keepX ? `if((cutAway(vF)&&vF.x>${o.keepX[0].toFixed(2)}&&vF.x<${o.keepX[1].toFixed(2)})||vF.y>uTop) discard;` : 'if(cutAway(vF)) discard;'}
       ${o.inHull ? 'if(vF.y<uHT+.1&&abs(vF.z)>hullHB(vF.x,vF.y)-.16) discard;' : ''}`);
     f = f.replace('#include <color_fragment>', `#include <color_fragment>
-      ${o.surface ? `diffuseColor.rgb=pattern(vPat,vQ,vSz,vA,vB);float hgt=dot(diffuseColor.rgb,vec3(.33));
-        {float fw=max(fwidth(vQ.x),fwidth(vQ.y)),k1=clamp(1.-fw*9.,0.,1.),k2=clamp(1.-fw*1.1,0.,1.);vec3 c=diffuseColor.rgb;c*=1.+(dn(vQ*1.3+vF.y*.7)*.6+dn(vQ*.37+7.)*.4-.5)*.18*k2;if(k1>0.)c*=1.+(dn(vQ*27.)-.5)*.10*k1;
-        if(min(vSz.x,vSz.y)>1.4){float ey=min(vQ.y,vSz.y-vQ.y),ex=vTh.y>.5?9.:min(vQ.x,vSz.x-vQ.x);c*=(.76+.24*smoothstep(0.,.7,ey))*(.80+.20*smoothstep(0.,.7,ex));}diffuseColor.rgb=c;}` : ''}
-      ${o.kit ? `diffuseColor.rgb=kitWear(diffuseColor.rgb,vLp,normalize(vLn),vMt.x,${o.interior ? '0.' : '1.'});` : ''}
+      ${o.surface ? `vec4 finish=surfaceAt(vPat,vQ,vSz,vA,vB);
+        diffuseColor.rgb=finish.rgb;
+        if(min(vSz.x,vSz.y)>1.4){
+          vec2 e=min(vQ,vSz-vQ);
+          if(vTh.y>.5)e.x=9.;
+          diffuseColor.rgb*=(.76+.24*smoothstep(0.,.7,e.y))*(.80+.20*smoothstep(0.,.7,e.x));
+        }` : ''}
+      ${o.kit ? `diffuseColor.rgb=kitWear(diffuseColor.rgb,vLp,normalize(vLn),vMt,${o.interior ? '0.' : '1.'});` : ''}
       ${o.fColor || ''}
       ${o.hull && !String(o.id).startsWith('wt') ? '{vec2 q=dq(vF,normalize(vN2));float fw=max(fwidth(q.x),fwidth(q.y));diffuseColor.rgb*=1.+(dn(q*1.9)*.5+dn(q*.33)*.5-.5)*.16*clamp(1.-fw*1.1,0.,1.)+(dn(q*13.)-.5)*.12*clamp(1.-fw*6.,0.,1.);}' : ''}`);
     if (o.surface) f = f.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-      {float fw=max(fwidth(vQ.x),fwidth(vQ.y));if(fw<.06&&vPat>.5)normal=bump(normal,-vViewPosition,hgt,.030*clamp(1.-fw*16.,0.,1.));}`);
-    f = f.replace('#include <roughnessmap_fragment>', o.surface ? 'float roughnessFactor=(vPat>1.5&&vPat<2.5)||(vPat>5.5&&vPat<6.5)||(vPat>7.5&&vPat<8.5)?.38:(vPat>.5&&vPat<1.5)||(vPat>11.5&&vPat<12.5)?.55:roughness;' : 'float roughnessFactor=mix(roughness,.34,vMt.x);');
-    f = f.replace('#include <metalnessmap_fragment>', 'float metalnessFactor=vMt.x*.75;');
+      {float fw=max(fwidth(vQ.x),fwidth(vQ.y));if(fw<.06&&vPat>.5)normal=bump(normal,-vViewPosition,finish.a,.012*clamp(1.-fw*16.,0.,1.));}`);
+    f = f.replace('#include <roughnessmap_fragment>', o.surface ? `
+      bool plate=(vPat>4.5&&vPat<5.5)||(vPat>9.5&&vPat<10.5);
+      bool glaze=(vPat>1.5&&vPat<2.5)||(vPat>5.5&&vPat<6.5)||(vPat>7.5&&vPat<8.5)||vPat>17.5;
+      bool varnish=(vPat>.5&&vPat<1.5)||(vPat>2.5&&vPat<3.5)||(vPat>11.5&&vPat<12.5);
+      float roughnessFactor=glaze?.38:varnish?.55:plate?.59:roughness;` : 'float roughnessFactor=mix(roughness,.34,vMt.x);');
+    f = f.replace('#include <metalnessmap_fragment>', o.surface ? 'float metalnessFactor=plate?.26:0.;' : 'float metalnessFactor=vMt.x*.75;');
     f = f.replace('#include <emissivemap_fragment>', `
       totalEmissiveRadiance+=diffuseColor.rgb*vMt.y;
       ${o.interior ? `{
@@ -395,6 +339,5 @@ export function patch(mat, o = {}) {
   };
   const key = JSON.stringify([o.kit, o.surface, o.cull, o.interior, o.inHull, o.noclip, o.cap, o.capColor, o.hull, o.metal, o.id, !!o.vBegin, o.cullR, o.edge, o.keepX, o.fColor?.length, o.fEmit?.length]);
   mat.customProgramCacheKey = () => key + M.indoors;
-  patched.push(mat); return mat;
+  return watch(mat);
 }
-export const watch = m => { patched.push(m); return m; };   // recompile this material too when the model changes

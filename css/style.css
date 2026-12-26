@@ -116,3 +116,129 @@ progress{width:100%;height:10px;appearance:none;-webkit-appearance:none;border:0
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 :root:lang(ja) :is(h1,h2){font-family:var(--ja);font-weight:800;line-height:1.2}:root:lang(zh) :is(h1,h2){font-family:var(--zh);font-weight:800;line-height:1.2}
 :root:is(:lang(ja),:lang(zh)){& #title h1{font-size:clamp(24px,2.9vw,38px)}& #title p{line-height:1.6}& :is(#gallery,#show) h2{font-size:26px}& #hunt h2{font-size:21px}& #card h2{font-size:21px}& #card p{line-height:1.6}& #load h2{font-size:32px}& #title p,& #card p{line-break:strict}}
+
+/* Playback and the two ways into a scene */
+#decks{max-height:calc(100% - clamp(206px,30%,300px) - 102px);overflow-y:auto;scrollbar-width:thin;overscroll-behavior:contain}
+#decks button{overflow-wrap:anywhere}
+#card{max-height:calc(100% - 190px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;box-shadow:0 6px 26px #0e223127}
+#findTabs{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line)}
+#findTabs button{color:#d5d9db;background:transparent;border:0;border-radius:6px;padding:6px 10px;flex:auto;min-height:36px;font-size:15px;cursor:pointer}
+#findTabs button[aria-pressed=true]{color:var(--hull);background:var(--paper);font-weight:600}
+#list button:hover,#findTabs button[aria-pressed=false]:hover{background:#343e45}
+#list button:focus-visible,#decks button:focus-visible{outline-offset:-3px}
+#btns #speed{min-width:3.5em;padding-inline:8px;font-variant-numeric:tabular-nums}
+#btns #pause{min-width:5.2em}
+#btns #speed:not(:hover){color:#f0d7b4}
+#cut{min-width:44px}
+:root:has(#find.open) #card{display:none}
+@media(min-width:761px) and (max-height:620px){
+  #decks{max-height:calc(100% - 184px)}
+}
+@media(min-width:761px) and (max-width:1180px){
+  #bar{padding-inline:16px;column-gap:18px}
+  #btns{gap:5px}
+  #btns button{padding-inline:10px;font-size:15px}
+  #cutbox div{gap:6px}
+  :root:has(#hunt:not([hidden])) #card{left:165px;transform:none;width:min(410px,calc(100% - 535px))}
+}
+@media(max-width:760px){
+  #decks{max-height:none;overflow-y:hidden;scroll-snap-type:x proximity}
+  #decks button{scroll-snap-align:start}
+  #btns{gap:5px}
+  #btns button,#btns #speed{padding-inline:5px;font-size:clamp(13px,3.8vw,15px)}
+  #btns #pause{min-width:0}
+  #btns #speed{min-width:3.2em}
+  #card{bottom:132px;max-height:36%}
+  #card button{min-height:40px}
+  #find{bottom:132px;max-height:min(480px,calc(100% - 210px))}
+  :root:has(#card:not([hidden]),#find.open) :is(#models,#decks){display:none}
+  :root:has(#find.open) #title,:root:has(#hunt:not([hidden])) #title{visibility:hidden}
+  :root:has(#find.open) #more{top:12px;left:12px;right:auto;flex-direction:row}
+  :root:has(#find.open) #more button{width:clamp(35px,10.5vw,44px)}
+  :root:has(#find.open) #more button+button{border-top:0;border-left:1px solid var(--line)}
+  #models #all{overflow:hidden}
+  #models #all span{overflow:hidden}
+}
+@media(max-width:460px){
+  #bar{padding-inline:10px}
+  #btns{gap:4px}
+  #btns button,#btns #speed{padding-inline:2px}
+  :root:lang(ja) #btns button{font-size:clamp(11px,3.45vw,15px)}
+  #title h1{overflow-wrap:anywhere}
+}
+@media(max-width:370px){
+  #all{padding-inline:7px;gap:5px!important}
+  #all svg{width:38px}
+  #btns button,#btns #speed{font-size:12px}
+  #title p{display:none}
+}
+@media(max-height:700px) and (max-width:760px){
+  #title p{display:none}
+  #card{padding-block:8px}
+  #cardb{margin-top:5px}
+  #card p{font-size:14px}
+  #more{top:62px}
+  #more button{min-height:40px}
+}
+/* Short screens keep the model visible between the navigation and the scrubber. */
+@media(max-height:540px) and (min-width:520px){
+  #title{display:none}
+  #models{left:10px;top:8px;right:auto;bottom:auto;width:min(342px,calc(100% - 330px))}
+  #models button,#more button,#lang{min-height:40px;font-size:14px}
+  #models #all{flex:1;padding-inline:7px;gap:6px;width:auto;overflow:hidden}
+  #models #all span{overflow:hidden}
+  #all small,#langs svg{display:none}
+  #all svg{width:44px}
+  #prev,#nextm{width:38px}
+  #langs{right:10px;top:8px;padding-left:9px}
+  #lang{max-width:100px;padding-right:4px}
+  #more{top:8px;right:134px;flex-direction:row}
+  #more button{width:40px;justify-content:center;padding:0}
+  #more button+button{border-top:0;border-left:1px solid var(--line)}
+  :root:has(#find.open) #more{left:auto;top:8px;right:134px}
+  :root:has(#find.open) #more button{width:40px}
+  :root:has(#card:not([hidden]),#hunt:not([hidden]),#find.open) #models{display:flex}
+  #bar{flex-direction:row;align-items:center;gap:12px;padding:5px 10px;border-width:2px 0 4px}
+  #cutbox{width:auto;flex:1;min-width:62px}
+  #cutbox label{display:none}
+  #cutbox div{gap:6px;font-size:12px}
+  #btns button,#btns #speed{min-height:38px;padding-inline:7px;font-size:14px}
+  #btns #pause{min-width:0}
+  #decks,:root:has(#card:not([hidden]),#hunt:not([hidden]),#find.open) #decks{
+    top:58px;left:10px;right:auto;bottom:auto;max-height:calc(100% - 122px);width:108px;display:grid;gap:2px;
+    padding:0;overflow:auto;scrollbar-width:thin;scroll-snap-type:none;border-radius:8px
+  }
+  #decks button{min-height:34px;padding:5px 8px;border-radius:0!important;font-size:13px}
+  #card,#hunt,#find,:root:has(#hunt:not([hidden])) #card{
+    left:auto;right:10px;bottom:64px;top:auto;width:min(290px,38%);max-height:calc(100% - 122px);
+    transform:none;padding:0;font-size:14px
+  }
+  #card,:root:has(#hunt:not([hidden])) #card{padding:10px 12px}
+  :root:has(#hunt:not([hidden])) #card{left:10px;right:auto}
+  :root:has(#hunt:not([hidden])):has(#card:not([hidden])) #decks{display:none}
+  #card h2,#hunt h2{font-size:19px!important;line-height:1.2}
+  #card button{min-height:34px}
+  #card .x{width:36px;top:3px;right:3px}
+  #cardb{margin-top:6px}
+  #q{min-height:38px;padding:7px 12px}
+  #findTabs button{font-size:13px;min-height:32px;padding:3px 4px}
+  #huntp{display:none}
+  #hunt header{padding-top:2px}
+  #show header{flex-wrap:nowrap;padding:4px 8px}
+  #show h2{font-size:20px!important}
+  #tabs{flex:0 1 auto;padding:0;order:0}
+  #tabs button,#acts>*{min-height:34px;padding:0 9px}
+  #show footer{flex-direction:row;align-items:center;min-height:0;max-height:30vh;overflow:auto;padding:6px 12px;gap:12px}
+  #caps{flex:1;font-size:13px}
+  #capn{display:none}
+  #acts{font-size:13px}
+  #gallery header{flex-wrap:nowrap;padding:6px 10px 6px 14px;gap:10px}
+  #gallery h2{font-size:20px!important}
+  #galq{flex:1;width:auto;margin:0;order:0;min-height:36px}
+}
+@media(max-height:540px) and (min-width:520px) and (max-width:640px){
+  #all svg,#cutbox span{display:none}
+  #btns button,#btns #speed{padding-inline:6px;font-size:13px}
+}
+/* Avoid incorrectly occluding the top strip of the WebGL canvas on mobile Chromium. */
+#bar{background-color:rgb(20 23 26/.98)}

@@ -29,7 +29,7 @@ function sift() {
   $('galn').hidden = n > 0;
 }
 $('galq').addEventListener('input', sift);
-export function mark(id) { for (const a of $('groups').querySelectorAll('a')) a.id === 'm-' + id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); }
+export function mark(id) { only = !host.pick; for (const a of $('groups').querySelectorAll('a')) a.id === 'm-' + id ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); }
 export function words() { for (const e of $('groups').querySelectorAll('[data-en]')) e.textContent = T(e.dataset.en); $('nowc').textContent = F('All {n} models', { n: LIST.length }); if ($('show').open) paint(); }
 // a tick on the models whose hidden people have all been found
 export function done() { let f = {}; try { f = JSON.parse(localStorage.getItem('found') || '{}'); } catch { } for (const a of $('groups').querySelectorAll('a')) a.classList.toggle('found', a.id.slice(2) in f); }

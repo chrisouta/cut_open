@@ -440,14 +440,134 @@ export const ROLE = {
 const SKIN = ['#e8bd9c', '#dba987', '#f0cbae', '#c98f6c', '#e3b390', '#d49f7c', '#8a5a3e'];
 const HAIR = ['#2b1d14', '#4a3018', '#6d4a26', '#1b1613', '#8c6a3c', '#777069', '#a5563a'];
 
+// The same instrument frame locates the carved body, the bridge, the bow
+// and the hands in the shader. Local +Y points up the neck, +Z out of the top.
+function instrumentFrame(cello, origin, side, axis) {
+  const centre = new THREE.Vector3(...origin), neck = new THREE.Vector3(...axis).normalize();
+  const front = new THREE.Vector3(...side).cross(neck).normalize(), across = neck.clone().cross(front);
+  const frame = new THREE.Matrix4().makeBasis(across, neck, front).setPosition(centre);
+  const place = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(frame).toArray();
+  const scale = cello ? 1 : .5;
+  return { cello, frame, place, scale, bow: across.multiplyScalar(cello ? 1 : -1).toArray(),
+    contact: place(0, -.024 * scale, .119 * scale), stop: place(-.028 * scale, .438 * scale, .066 * scale), neck: neck.toArray() };
+}
+const VIOLIN = instrumentFrame(false, [-.143, 1.453, .219], [-.576, .563, -.594], [-.69, .06, .721]);
+const CELLO = instrumentFrame(true, [0, .548, .347], [.98, .19, 0], [-.19, .964, -.238]);
+const glVec = xyz => 'vec3(' + xyz.map(x => x.toFixed(7)).join(',') + ')';
+const instrumentBodies = new Map();
+function stringInstrument(b, P, fine, { cello, frame, place, scale, contact, bow }) {
+  // Symmetric upper and lower bouts with a narrow waist. The edge follows
+  // the same contour as the top plate so it stays aligned at either scale.
+  if (!instrumentBodies.has(fine)) {
+    const s = new THREE.Shape();
+    s.moveTo(0, -.356);
+    for (const sign of [1, -1]) {
+      const curve = (...points) => s.bezierCurveTo(...points.map((a, i) => i % 2 ? a : a * sign));
+      if (sign > 0) {
+        curve(.186, -.356, .257, -.216, .184, -.087);
+        curve(.099, -.038, .103, .066, .159, .118);
+        curve(.206, .249, .137, .348, 0, .352);
+      } else {
+        curve(.137, .348, .206, .249, .159, .118);
+        curve(.103, .066, .099, -.038, .184, -.087);
+        curve(.257, -.216, .186, -.356, 0, -.356);
+      }
+    }
+    const curveSegments = fine ? 8 : 4;
+    const body = new THREE.ExtrudeGeometry(s, { curveSegments, depth: .119, bevelEnabled: false });
+    body.translate(0, 0, -.0595);
+    // A gently arched, bookmatched spruce plate. Darker edges fade into
+    // amber around the bridge. Bake the finish into this small mesh once.
+    const sides = s.getPoints(curveSegments), rows = 3 * curveSegments, cols = fine ? 18 : 8;
+    const top = new THREE.PlaneGeometry(1, 1, cols, rows);
+    const edge = new THREE.Color('#63200f'), heart = new THREE.Color('#d27b32');
+    const tints = [];
+    for (let j = 0; j <= rows; j++) for (let i = 0; i <= cols; i++) {
+      const u = i * 2 / cols - 1, point = sides[rows - j], x = point.x * u, y = point.y;
+      const arch = Math.max(0, (1 - u * u) * (1 - y * y / .127));
+      top.attributes.position.setXYZ(j * (cols + 1) + i, .977 * x, .977 * y, .067 + .011 * arch);
+      const tint = edge.clone().lerp(heart, Math.pow(arch, .66));
+      tint.multiplyScalar(1 + .075 * Math.cos(x * 670) + .042 * Math.sin(x * 435));
+      tints.push(tint.r, tint.g, tint.b);
+    }
+    top.computeVertexNormals();
+    for (const j of [0, rows]) for (let i = 0; i <= cols; i++) top.attributes.normal.setXYZ(j * (cols + 1) + i, 0, 0, 1);
+    instrumentBodies.set(fine, { body, top, tints });
+  }
+  const { body, top, tints } = instrumentBodies.get(fine);
+  const plate = (depth, width, thickness, col) => {
+    const matrix = frame.clone().multiply(new THREE.Matrix4().makeTranslation(0, 0, depth * scale));
+    b.addM(body, col, matrix.scale(new THREE.Vector3(width, width, thickness).multiplyScalar(scale)));
+  };
+  const at = (x, y, z) => place(x * scale, y * scale, z * scale);
+  const bar = (a, c, r, color, seg = 5) => b.bar(at(...a), at(...c), r * scale, color, { seg });
+  const ebony = '#251817', maple = '#a64c1d';
+  P(cello ? 14 : 13, 4, () => {
+    plate(0, 1, 1, '#723116');
+    plate(.061, 1.016, .074, '#e8a355');
+    const start = b.c.length;
+    b.addM(top, '#fff', frame.clone().scale(new THREE.Vector3(scale, scale, scale)));
+    for (let i = 0; i < tints.length; i++) b.c[start + i] = tints[i];
+    if (fine) plate(-.061, 1.018, .075, '#c26c31');
+    bar([0, .242, .028], [0, .72, .03], .031, '#723116');
+    bar([0, .066, .071], [0, .68, .067], .03, ebony, 8);
+    bar([0, -.321, .073], [0, -.19, .092], .029, ebony);
+    bar([-.047, -.075, .093], [.047, -.075, .093], .019, '#edc184');
+    b.sph(.041 * scale, ...at(0, .736, .023), maple, { seg: 7 });
+    for (const side of [-1, 1]) {
+      for (const y of [.647, .696]) bar([0, y, .032], [.066 * side, y, .032], .012, ebony);
+      const f = [[.074, -.144], [.09, -.12], [.075, -.026], [.095, .005]];
+      for (let i = 1; i < f.length; i++) bar([f[i - 1][0] * side, f[i - 1][1], .077], [f[i][0] * side, f[i][1], .077], .0065, ebony);
+      if (fine) {
+        for (const [x, y] of [f[0], f[3]]) b.sph(.011 * scale, ...at(x * side, y, .077), ebony, { seg: 5 });
+        bar([.066 * side, -.079, .077], [.093 * side, -.082, .077], .004, ebony);
+      }
+    }
+    for (const x of (fine ? [-.022, -.007, .007, .022] : [-.014, .014])) {
+      bar([x, -.214, .102], [x, -.075, .113], .0024, '#dfcba6', 3);
+      bar([x, -.075, .113], [x * .66, .64, .095], .0024, '#ebd6b1', 3);
+    }
+    if (cello) {
+      const foot = at(0, -.33, 0);
+      b.bar(foot, [foot[0], .006, foot[2]], .009, '#584d43');
+      b.sph(.015, foot[0], .013, foot[2], ebony, { seg: 5 });
+    } else b.sph(.037, ...at(-.108, -.263, .075), ebony, { sy: .5, seg: 7 });
+  });
+  // The horsehair slides through the contact point. The frog and the right
+  // hand both follow the origin of the bow, independently of elbow flexion.
+  P(cello ? 22 : 21, 4, () => {
+    const along = (u, lift = 0) => contact.map((v, i) => v + bow[i] * u + frame.elements[8 + i] * lift);
+    b.bar(along(-.645), along(.028), .0045, '#f4dfb8', { seg: 4 });
+    b.bar(along(-.65, .018), along(.074, .018), .006, '#532918');
+    b.bar(along(-.645), along(-.645, .018), .0065, '#90522b');
+    b.bar(along(-.016, .009), along(.039, .009), .015, ebony);
+  });
+}
+
 function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lantern: 'lamp' }[tool] || tool;
   const b = new B(), sk = body === 'dress', w = body === 'woman' || sk, robe = body === 'robe', tun = body === 'tunic', kilt = body === 'kilt', up = kilt ? 2 : 0;
   const P = (part, slot, f) => { b.extra = [part, slot]; f(); };
   const c4 = 4; if (fine) b.q = 2;
+  // A separate eyelid joint is also available on mobile at medium detail.
+  const face = hat !== 'helm' && !BEAST.has(hat);
+  const fz = hat === 'hood' || hat === 'veil' ? .044 : hat === 'scarf' ? .034 : 0;
+  if (!fine && face) {
+    P(12, c4, () => { for (const s of [-1, 1]) b.box(.017, .017, .009, s * .036, 1.618, .096 + fz, '#2f201e'); });
+    if (extra !== 'beard') P(1, c4, () => b.box(.042, .006, .01, 0, 1.559, .091 + fz, '#934d42'));
+  }
   // head
-  P(1, 2, () => { b.sph(.1, 0, 1.615, .005, '#fff', { seg: 7, sy: 1.18 }); b.cyl(.045, .05, .1, 0, 1.45, 0, '#fff', { seg: 5 }); b.box(.025, .035, .03, 0, 1.59, .1, '#fff'); });
-  P(1, 5, () => { if (hat !== 'toque') b.sph(.108, 0, 1.635, -.018, '#fff', { seg: 7, half: 1 }); if (hat === 'long' || hat === 'bob') { b.sph(.117, 0, 1.63, -.025, '#fff', { seg: 7 }); b.box(.2, hat === 'long' ? .26 : .13, .07, 0, hat === 'long' ? 1.36 : 1.49, -.075, '#fff'); } else if (w || hat === 'bun') { b.sph(.115, 0, 1.63, -.03, '#fff', { seg: 7 }); b.sph(.06, 0, 1.71, -.07, '#fff', { seg: 6 }); } if (extra === 'beard') b.sph(.075, 0, 1.54, .05, '#fff', { seg: 6 }); });
-  if (extra === 'beard') P(1, c4, () => b.sph(.078, 0, 1.54, .055, '#f1eee6', { seg: 6 }));
+  P(1, 2, () => { b.sph(.1, 0, 1.615, .005, '#fff', { seg: 7, sy: 1.18 }); b.cyl(.045, .05, .1, 0, 1.45, 0, '#fff', { seg: 5 }); if (!fine && face) b.box(.021, .029, .028, 0, 1.59, .098 + fz, '#fff'); });
+  P(1, 5, () => { if (hat !== 'toque') b.sph(.111, 0, 1.661, -.014, '#fff', { seg: 8, half: 1, sy: hat === 'maid' ? .72 : .85 }); if (hat === 'long' || hat === 'bob') { b.sph(.117, 0, 1.63, -.025, '#fff', { seg: 7 }); b.box(.2, hat === 'long' ? .26 : .13, .07, 0, hat === 'long' ? 1.36 : 1.49, -.075, '#fff'); } else if (w || hat === 'bun') { b.sph(.115, 0, 1.63, -.03, '#fff', { seg: 7 }); if (hat === 'bun' || hat === 'none') b.sph(.06, 0, 1.71, -.07, '#fff', { seg: 6 }); } });
+  if (face && !w && !['toque', 'hood', 'veil', 'scarf', 'bun', 'long', 'bob'].includes(hat)) {
+    P(1, 5, () => b.sph(.104, 0, 1.627, -.035, '#fff', { seg: 7, sz: .79, sy: .86 }));
+  }
+  if (extra === 'beard') P(1, c4, () => {
+    b.sph(.077, 0, 1.532, .058, '#dedbd2', { seg: 7, sy: .85, sz: .78 });
+    for (const s of [-1, 1]) {
+      b.bar([s * .082, 1.599, .05], [s * .047, 1.536, .074], .026, '#e9e6de', { seg: 5 });
+      b.sph(.025, s * .029, 1.566, .108, '#faf8ee', { seg: 5, sx: 1.33, sy: .58, sz: .61, rz: -s * .28 });
+    }
+  });
   P(1, 3, () => {
     if (hat === 'top') { b.cyl(.105, .1, .19, 0, 1.69, 0, '#fff', { seg: 9 }); b.cyl(.165, .165, .015, 0, 1.685, 0, '#fff', { seg: 10 }); }
     if (hat === 'bowler') { b.sph(.115, 0, 1.69, 0, '#fff', { seg: 8, half: 1, sy: 1.05 }); b.cyl(.16, .16, .015, 0, 1.685, 0, '#fff', { seg: 10 }); }
@@ -459,7 +579,7 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
     if (hat === 'straw') { b.cyl(.185, .185, .014, 0, 1.69, 0, '#fff', { seg: 10 }); b.cyl(.11, .11, .08, 0, 1.695, 0, '#fff', { seg: 9 }); }
     if (hat === 'maid') { b.cyl(.1, .12, .05, 0, 1.71, .01, '#fff', { seg: 8 }); }
     if (hat === 'scarf') { b.sph(.122, 0, 1.625, -.02, '#fff', { seg: 7 }); b.box(.1, .12, .05, 0, 1.44, -.09, '#fff'); }
-    if (hat === 'helmet') { b.sph(.135, 0, 1.64, 0, '#fff', { seg: 9, half: 1, sy: 1.05 }); b.cyl(.152, .152, .015, 0, 1.635, 0, '#fff', { seg: 10 }); }
+    if (hat === 'helmet') { b.sph(.135, 0, 1.667, 0, '#fff', { seg: 9, half: 1, sy: .94 }); b.cyl(.152, .152, .015, 0, 1.661, 0, '#fff', { seg: 10 }); }
     if (hat === 'cranial') { b.sph(.128, 0, 1.63, -.01, '#fff', { seg: 8, half: 1, sy: 1.08 }); for (const s of [-1, 1]) b.cyl(.05, .05, .05, s * .12, 1.6, 0, '#fff', { seg: 7, rz: Math.PI / 2, mid: 1 }); }
     if (hat === 'dixie') { b.cyl(.125, .115, .055, 0, 1.69, 0, '#fff', { seg: 9 }); b.sph(.1, 0, 1.73, 0, '#fff', { seg: 7, half: 1, sy: .5 }); }
     if (hat === 'fedora') { b.cyl(.175, .175, .014, 0, 1.69, .005, '#fff', { seg: 11 }); b.cyl(.09, .115, .1, 0, 1.7, 0, '#fff', { seg: 9 }); }
@@ -481,13 +601,53 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
   });
   if (hat === 'hood' || hat === 'veil') P(1, 2, () => b.sph(.09, 0, 1.605, .052, '#fff', { seg: 7, sy: 1.12 }));
   // creatures: heads (and what trails behind) for ants, bees, robots, bears and blood cells
-  if (hat === 'ant' || hat === 'bee') { P(1, 3, () => { b.sph(.17, 0, 1.66, .02, '#fff', { seg: 9, sz: 1.2 }); }); P(1, c4, () => { for (const e of [-1, 1]) { b.sph(.055, e * .12, 1.7, .13, '#14100e', { seg: 6 }); b.bar([e * .06, 1.8, .06], [e * .16, 1.98, .16], .012, '#14100e', { seg: 4 }); b.bar([e * .16, 1.98, .16], [e * .2, 1.94, .3], .01, '#14100e', { seg: 4 }); b.bar([e * .05, 1.55, .19], [e * .015, 1.52, .25], .018, '#14100e', { seg: 4 }); } }); P(13, 0, () => { b.sph(.25, 0, .98, -.42, '#fff', { seg: 9, sz: 1.5, sy: .95 }); b.cyl(.05, .05, .16, 0, 1.05, -.14, '#fff', { seg: 5, rx: Math.PI / 2, mid: 1 }); }); if (hat === 'bee') P(13, c4, () => { for (const z of [-.3, -.5, -.68]) b.cyl(z < -.6 ? .18 : .25, z < -.6 ? .18 : .25, .07, 0, .98, z, '#2a1c10', { seg: 12, rx: Math.PI / 2, mid: 1 }); for (const e of [-1, 1]) b.sph(.3, e * .3, 1.42, -.24, '#e8f4fa', { seg: 7, sy: .08, sz: .5, rz: e * .5 }); }); else P(13, c4, () => { for (const e of [-1, 1]) for (const z of [-.02, .06]) { b.bar([e * .16, 1.05, z], [e * .42, .8, z - .06], .022, '#3a1c12', { seg: 4 }); b.bar([e * .42, .8, z - .06], [e * .46, .5, z], .018, '#3a1c12', { seg: 4 }); } }); }
+  if (hat === 'ant' || hat === 'bee') { P(1, 3, () => { b.sph(.17, 0, 1.66, .02, '#fff', { seg: 9, sz: 1.2 }); }); P(1, c4, () => { for (const e of [-1, 1]) { b.sph(.055, e * .12, 1.7, .13, '#14100e', { seg: 6 }); if (fine) b.sph(.013, e * .13, 1.72, .179, '#f4f9ff', { seg: 4, glow: .24 }); b.bar([e * .06, 1.8, .06], [e * .16, 1.98, .16], .012, '#14100e', { seg: 4 }); b.bar([e * .16, 1.98, .16], [e * .2, 1.94, .3], .01, '#14100e', { seg: 4 }); b.bar([e * .05, 1.55, .19], [e * .015, 1.52, .25], .018, '#14100e', { seg: 4 }); } }); P(13, 0, () => { b.sph(.25, 0, .98, -.42, '#fff', { seg: 9, sz: 1.5, sy: .95 }); b.cyl(.05, .05, .16, 0, 1.05, -.14, '#fff', { seg: 5, rx: Math.PI / 2, mid: 1 }); }); if (hat === 'bee') {
+    P(13, c4, () => { for (const z of [-.3, -.5, -.68]) b.cyl(z < -.6 ? .18 : .25, z < -.6 ? .18 : .25, .07, 0, .98, z, '#2a1c10', { seg: 12, rx: Math.PI / 2, mid: 1 }); });
+    P(13, 0, () => b.bar([0, 1.24, -.064], [0, 1.26, -.243], .056, '#fff'));
+    P(18, c4, () => { for (const e of [-1, 1]) {
+      b.bar([e * .022, 1.265, -.237], [e * .244, 1.392, -.24], .015, '#ccdae3', { seg: 4 });
+      b.sph(.3, e * .3, 1.42, -.24, '#e8f4fa', { seg: 7, sy: .08, sz: .5, rz: e * .5 });
+      if (fine) b.sph(.183, e * .228, 1.376, -.397, '#d4e4eb', { seg: 6, sy: .08, sz: .6, rz: e * .5 });
+    } });
+  } else P(13, c4, () => { for (const e of [-1, 1]) for (const z of [-.02, .06]) { b.bar([e * .16, 1.05, z], [e * .42, .8, z - .06], .022, '#3a1c12', { seg: 4 }); b.bar([e * .42, .8, z - .06], [e * .46, .5, z], .018, '#3a1c12', { seg: 4 }); } }); }
   if (hat === 'bot') { P(1, 3, () => { b.box(.32, .27, .28, 0, 1.52, 0, '#fff', { metal: .5 }); b.box(.44, .09, .1, 0, 1.6, 0, '#fff', { metal: .5 }); }); P(1, c4, () => { b.box(.24, .12, .02, 0, 1.61, .142, '#10181e'); for (const e of [-.06, .06]) b.sph(.032, e, 1.67, .155, '#5ad8ff', { seg: 6 }); b.bar([0, 1.79, 0], [0, 1.94, 0], .01, '#8a949a', { seg: 4 }); b.sph(.03, 0, 1.96, 0, '#f05a4a', { seg: 6 }); }); P(13, c4, () => { b.box(.2, .14, .03, 0, 1.08, .15, '#10181e'); for (let i = 0; i < 3; i++) b.sph(.018, -.05 + i * .05, 1.16, .17, ['#f05a4a', '#f0c040', '#5af08a'][i], { seg: 5 }); }); }
   if (hat === 'bear') { P(1, 3, () => { b.sph(.25, 0, 1.68, 0, '#fff', { seg: 10 }); for (const e of [-1, 1]) b.sph(.095, e * .18, 1.88, 0, '#fff', { seg: 7 }); }); P(1, c4, () => { b.sph(.1, 0, 1.63, .19, '#f6efe0', { seg: 7 }); b.sph(.035, 0, 1.66, .28, '#1a1512', { seg: 5 }); for (const e of [-.09, .09]) b.sph(.028, e, 1.75, .215, '#1a1512', { seg: 5 }); }); }
-  if (hat === 'fox' || hat === 'cat') { const f = hat === 'fox'; P(1, 3, () => { b.sph(.21, 0, 1.66, 0, '#fff', { seg: 10 }); for (const e of [-1, 1]) b.cyl(0, .09, f ? .24 : .17, e * .12, 1.82, 0, '#fff', { seg: 5, rz: -e * .2 }); if (f) b.cyl(.035, .12, .22, 0, 1.6, .22, '#fff', { seg: 7, rx: Math.PI / 2, mid: 1 }); }); P(1, c4, () => { b.sph(f ? .035 : .028, 0, f ? 1.61 : 1.63, f ? .34 : .21, '#1a1512', { seg: 5 }); if (!f) for (const e of [-1, 1]) for (const y of [0, .04]) b.bar([e * .04, 1.61 + y * .5, .2], [e * .2, 1.6 + y, .2], .006, '#f4f0e8', { seg: 3 }); for (const e of [-.085, .085]) b.sph(.032, e, 1.71, .175, f ? '#1a1512' : '#d8c84a', { seg: 5 }); }); P(13, 3, () => { b.bar([0, .8, -.12], [.1, .6, -.42], f ? .08 : .04, '#fff', { seg: 6 }); if (f) b.sph(.12, .14, .62, -.5, '#fff', { sz: 1.5, seg: 7 }); }); }
+  if (hat === 'fox' || hat === 'cat') { const f = hat === 'fox'; P(1, 3, () => { b.sph(.21, 0, 1.66, 0, '#fff', { seg: 10 }); for (const e of [-1, 1]) b.cyl(0, .09, f ? .24 : .17, e * .12, 1.82, 0, '#fff', { seg: 5, rz: -e * .2 }); if (f) b.cyl(.035, .12, .22, 0, 1.6, .22, '#fff', { seg: 7, rx: Math.PI / 2, mid: 1 }); }); P(1, c4, () => { b.sph(f ? .035 : .028, 0, f ? 1.61 : 1.63, f ? .34 : .21, '#1a1512', { seg: 5 }); if (!f) for (const e of [-1, 1]) for (const y of [0, .04]) b.bar([e * .04, 1.61 + y * .5, .2], [e * .2, 1.6 + y, .2], .006, '#f4f0e8', { seg: 3 }); for (const e of [-.085, .085]) {
+      b.sph(.032, e, 1.71, .175, f ? '#1a1512' : '#d8c84a', { seg: 5 });
+      if (!f) b.sph(.012, e, 1.71, .204, '#23201d', { seg: 4, sy: 1.65 });
+      if (fine) b.sph(.009, e + .006, 1.721, .206, '#fff', { seg: 4, glow: .24 });
+    } }); P(19, 3, () => { b.bar([0, .8, -.12], [.1, .6, -.42], f ? .08 : .04, '#fff', { seg: 6 }); if (f) b.sph(.12, .14, .62, -.5, '#fff', { sz: 1.5, seg: 7 }); }); }
   if (hat === 'frog') { P(1, 3, () => { b.sph(.23, 0, 1.63, .02, '#fff', { seg: 10, sy: .8, sx: 1.15 }); for (const e of [-1, 1]) b.sph(.085, e * .13, 1.8, .06, '#fff', { seg: 7 }); }); P(1, c4, () => { for (const e of [-1, 1]) { b.sph(.05, e * .13, 1.82, .115, '#f6e27a', { seg: 6 }); b.sph(.024, e * .13, 1.82, .16, '#14100e', { seg: 5 }); } b.box(.26, .014, .02, 0, 1.58, .235, '#2a3a1c'); }); }
   if (hat === 'owl') { P(1, 3, () => { b.sph(.24, 0, 1.66, 0, '#fff', { seg: 10 }); for (const e of [-1, 1]) b.cyl(0, .06, .16, e * .14, 1.82, .02, '#fff', { seg: 4, rz: -e * .4 }); }); P(1, c4, () => { for (const e of [-1, 1]) { b.cyl(.09, .09, .02, e * .09, 1.68, .205, '#f6ecd4', { seg: 12, rx: Math.PI / 2, mid: 1 }); b.sph(.045, e * .09, 1.68, .22, '#e8a02a', { seg: 6 }); b.sph(.024, e * .09, 1.68, .255, '#14100e', { seg: 5 }); } b.cyl(0, .035, .1, 0, 1.58, .24, '#d8a03a', { seg: 4, rx: 2.4 }); }); }
-  if (hat === 'drake') { P(1, 3, () => { b.sph(.21, 0, 1.68, -.02, '#fff', { seg: 9 }); b.box(.2, .14, .3, 0, 1.56, .2, '#fff'); for (const e of [-1, 1]) b.cyl(0, .05, .24, e * .1, 1.8, -.08, '#f0e4c4', { seg: 5, rx: -.5 }); }); P(1, c4, () => { for (const e of [-1, 1]) { b.sph(.036, e * .1, 1.75, .15, '#f8d84a', { seg: 5 }); b.sph(.018, e * .05, 1.68, .35, '#2a1a14', { seg: 4 }); } for (let i = 0; i < 4; i++) b.cyl(0, .05, .12, 0, 1.9 - i * .16, -.12 - i * .05, '#e8a03a', { seg: 4, rx: -.6 }); }); P(13, 3, () => { b.bar([0, .8, -.12], [.05, .3, -.6], .09, '#fff', { seg: 6 }); b.bar([.05, .3, -.6], [0, .2, -.95], .05, '#fff', { seg: 5 }); for (const e of [-1, 1]) b.sph(.32, e * .32, 1.3, -.26, '#fff', { seg: 6, sy: .9, sz: .08, rz: e * .4 }); }); }
+  if (hat === 'drake') {
+    P(1, 3, () => {
+      b.sph(.21, 0, 1.68, -.02, '#fff', { seg: 9 });
+      b.box(.2, .14, .3, 0, 1.56, .2, '#fff');
+    });
+    P(1, c4, () => {
+      for (const e of [-1, 1]) {
+        b.cyl(0, .05, .24, e * .1, 1.765, -.08, '#f0e4c4', { seg: 5, rx: -.5 });
+        b.sph(.036, e * .1, 1.75, .15, '#f8d84a', { seg: 5 });
+        b.sph(.018, e * .1, 1.75, .182, '#31211c', { seg: 5, sy: 1.25 });
+        b.sph(.018, e * .05, 1.68, .35, '#2a1a14', { seg: 4 });
+      }
+      b.box(.203, .007, .112, 0, 1.605, .298, '#733826');
+      for (let i = 0; i < 3; i++) b.cyl(0, .05, .12, 0, 1.835 - i * .112, -.131 - i * .05, '#e8a03a', { seg: 4, rx: -.92 - .38 * i });
+    });
+    P(13, 3, () => b.bar([0, 1.24, -.06], [0, 1.24, -.263], .068, '#fff'));
+    P(19, 3, () => {
+      b.bar([0, .8, -.12], [.05, .3, -.6], .09, '#fff', { seg: 6 });
+      b.sph(.088, .05, .3, -.6, '#fff', { seg: 6 });
+      b.bar([.05, .3, -.6], [0, .2, -.95], .05, '#fff', { seg: 5 });
+    });
+    P(20, 3, () => { for (const e of [-1, 1]) {
+      b.sph(.32, e * .32, 1.3, -.26, '#fff', { seg: 6, sy: .9, sz: .08, rz: e * .4 });
+      b.bar([e * .036, 1.24, -.26], [e * .154, 1.23, -.26], .03, '#fff', { seg: 4 });
+    } });
+    if (fine) P(20, c4, () => { for (const e of [-1, 1]) {
+      for (const h of [1.12, 1.33, 1.49]) b.bar([e * .09, 1.18, -.242], [e * .51, h, -.24], .011, '#bd8b54', { seg: 4 });
+    } });
+  }
   if (hat === 'cell') { P(1, 3, () => { b.sph(.36, 0, 1.6, -.02, '#fff', { seg: 12, sz: .5 }); }); P(1, c4, () => { for (const e of [-.1, .1]) { b.sph(.05, e, 1.66, .15, '#fbfaf5', { seg: 6 }); b.sph(.024, e, 1.66, .195, '#14100e', { seg: 5 }); } b.box(.12, .02, .02, 0, 1.53, .165, '#6a1a1a'); }); }
   if (hat === 'galea' || hat === 'legion') P(1, c4, () => { b.box(.035, .1, .3, 0, 1.78, -.02, hat === 'galea' ? '#c1332b' : '#b3241f'); });
   if (hat === 'helm') P(1, c4, () => { b.box(.17, .018, .02, 0, 1.63, .125, '#17181a'); b.box(.02, .16, .02, 0, 1.52, .127, '#c9a24a'); });
@@ -495,6 +655,15 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
   if (hat === 'elf') P(1, c4, () => { b.cyl(.128, .13, .045, 0, 1.655, -.01, '#f6f4ee', { seg: 9 }); b.sph(.048, .06, 1.97, -.14, '#f6f4ee', { seg: 6 }); });
   if (hat === 'scarf') P(1, 2, () => b.sph(.092, 0, 1.612, .045, '#fff', { seg: 7, sy: 1.1 }));
   if (hat === 'wide') P(1, c4, () => { b.sph(.05, .11, 1.76, .06, '#c2485a', { seg: 5 }); b.sph(.045, .05, 1.77, .11, '#f3e9d4', { seg: 5 }); b.bar([-.1, 1.75, 0], [-.22, 1.86, -.14], .025, '#f3e9d4'); });
+  if (hat === 'peak' && fine) {
+    P(1, c4, () => {
+      b.cyl(.117, .114, .014, 0, 1.688, 0, '#15171f', { seg: 10 });
+      b.cyl(.12, .119, .006, 0, 1.702, 0, '#c6a557', { seg: 10, metal: .58 });
+    });
+    if (extra === 'brass' || extra === 'beard') for (const s of [-1, 1]) P(s < 0 ? 10 : 11, c4, () => {
+      for (let i = 0; i < (extra === 'brass' ? 2 : 3); i++) b.cyl(.039, .039, .01, s * (w ? .175 : .215), .951 + i * .023, 0, '#cba55a', { seg: 6, metal: .42 });
+    });
+  }
   if (hat === 'peak' || hat === 'pill') P(1, c4, () => b.sph(.022, 0, 1.725, .125, '#e2b34c', { seg: 5, metal: .8 }));
   if (hat === 'cranial') P(1, c4, () => { b.box(.17, .055, .03, 0, 1.655, .098, '#23262b'); });
   if (hat === 'fedora') P(1, c4, () => b.cyl(.117, .117, .028, 0, 1.705, 0, '#20222a', { seg: 9 }));
@@ -502,10 +671,14 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
   // torso
   P(0, up, () => {
     if (w) { b.cyl(.15, .105, .3, 0, 1.13, 0, '#fff', { seg: 8, sz: .72 }); b.cyl(.105, .15, .2, 0, .94, 0, '#fff', { seg: 8, sz: .8 }); b.cyl(.06, .15, .06, 0, 1.42, 0, '#fff', { seg: 7, sz: .7 }); }
-    else { b.cyl(.185, .15, .5, 0, .93, 0, '#fff', { seg: 8, sz: .64 }); b.cyl(.07, .185, .07, 0, 1.42, 0, '#fff', { seg: 8, sz: .64 }); }
+    else { b.cyl(.185, .15, .509, 0, .921, 0, '#fff', { seg: 8, sz: .64 }); b.cyl(.07, .184, .067, 0, 1.425, 0, '#fff', { seg: 8, sz: .64 }); }
   });
   P(0, c4, () => {
-    if (extra === 'shirt') { b.box(.1, .26, .02, 0, 1.17, .112, '#faf7ee'); b.box(.03, .2, .025, 0, 1.2, .115, '#2b2d38'); b.box(.09, .035, .03, 0, 1.43, .085, '#fff'); }
+    if (extra === 'shirt') { b.box(.1, .26, .02, 0, 1.17, .112, '#faf7ee'); b.box(.027, .203, .025, 0, 1.198, .115, '#2b2d38');
+      if (fine) {
+        b.box(.03, .032, .027, 0, 1.388, .117, '#242532', { rz: Math.PI / 4 });
+        for (const s of [-1, 1]) b.box(.032, .071, .018, s * .038, 1.378, .124, '#f7f5eb', { rz: s * .47 });
+      } b.box(.09, .035, .03, 0, 1.415, .078, '#fff'); }
     if (extra === 'brass') { for (let i = 0; i < 4; i++) for (const s of [-.05, .05]) b.box(.018, .018, .02, s, 1.05 + i * .095, .112, '#e2b34c', { metal: .8 }); b.box(.09, .03, .03, 0, 1.43, .085, '#fff'); }
     if (extra === 'beard') { for (let i = 0; i < 4; i++) for (const s of [-.05, .05]) b.box(.018, .018, .02, s, 1.05 + i * .095, .112, '#e2b34c', { metal: .8 }); b.box(.07, .03, .03, -.09, 1.32, .1, '#c23b34'); }
     if (extra === 'belt') { b.cyl(.158, .158, .045, 0, .95, 0, '#4a2f1d', { seg: 8, sz: .68 }); b.box(.05, .5, .02, -.08, .95, .108, '#4a3a2c'); b.box(.05, .5, .02, .08, .95, .108, '#4a3a2c'); }
@@ -525,19 +698,19 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
   if (extra === 'hivis') P(0, c4, () => { for (const y of [1.0, 1.14]) b.cyl(.183, .178, .035, 0, y, 0, '#f1f3d6', { seg: 8, sz: .68, glow: .25 }); });
   // arms
   for (const s of [-1, 1]) {
-    P(s < 0 ? 2 : 3, up, () => b.cyl(.05, .042, .3, s * (w ? .175 : .215), 1.13, 0, '#fff', { seg: 6 }));
+    P(s < 0 ? 2 : 3, up, () => b.cyl(.051, .042, fine ? .266 : .29, s * (w ? .175 : .215), 1.13, 0, '#fff', { seg: 6 }));
     P(s < 0 ? 10 : 11, kilt || extra === 'bare' ? 2 : 0, () => b.cyl(.042, .034, .24, s * (w ? .175 : .215), .9, 0, '#fff', { seg: 6 }));
-    P(s < 0 ? 10 : 11, 2, () => b.sph(.042, s * (w ? .175 : .215), .865, 0, '#fff', { seg: 5 }));
+    P(s < 0 ? 10 : 11, 2, () => b.sph(fine ? .036 : .042, s * (w ? .175 : .215), .865, 0, '#fff', { seg: 5 }));
   }
   // legs or skirt
   if (sk) { // knee-length skirt
-    P(8, 1, () => b.cyl(.148, .215, .5, 0, .44, 0, '#fff', { seg: 10 })); for (const s of [-1, 1]) { P(s < 0 ? 6 : 7, 2, () => b.cyl(.058, .042, .44, s * .08, .05, 0, '#fff', { seg: 6 })); P(s < 0 ? 6 : 7, c4, () => b.box(.075, .055, .2, s * .08, 0, .035, '#2a2024')); }
+    P(8, 1, () => b.cyl(.148, .215, .5, 0, .44, 0, '#fff', { seg: 10 })); for (const s of [-1, 1]) { P(s < 0 ? 6 : 7, 2, () => b.cyl(.058, .042, .44, s * .08, .05, 0, '#fff', { seg: 6 })); P(s < 0 ? 15 : 16, c4, () => b.box(.075, .055, .2, s * .08, 0, .035, '#2a2024')); }
     if (extra === 'apron') P(8, c4, () => b.box(.24, .4, .02, 0, .5, .19, '#fdfcf6', { rx: -.12 }));
   } else if (robe) {
     P(8, 0, () => b.cyl(.158, .2, .47, 0, .47, 0, '#fff', { seg: 10, sz: .82 })); P(9, 0, () => b.cyl(.2, .245, .42, 0, .055, 0, '#fff', { seg: 10, sz: .88 })); P(9, c4, () => { for (const s of [-1, 1]) b.box(.08, .055, .18, s * .08, 0, .1, '#3a2a1c'); });
     if (extra === 'sash') P(0, 1, () => b.box(.12, .62, .03, .02, .93, .125, '#fff', { rz: .42 })); if (extra === 'cord') { P(0, c4, () => b.cyl(.166, .166, .035, 0, .95, 0, '#e6dcc0', { seg: 8, sz: .68 })); P(8, c4, () => b.box(.025, .4, .02, .07, .52, .165, '#e6dcc0')); }
   } else if (tun || kilt) {
-    P(8, 0, () => b.cyl(.15, .2, kilt ? .4 : .36, 0, kilt ? .56 : .6, 0, '#fff', { seg: 10, sz: .85 })); for (const s of [-1, 1]) { P(s < 0 ? 4 : 5, kilt ? 2 : 1, () => b.cyl(.075, .062, .3, s * .085, .46, 0, '#fff', { seg: 6 })); P(s < 0 ? 6 : 7, kilt ? 2 : 1, () => b.cyl(.06, .045, .43, s * .085, .05, 0, '#fff', { seg: 6 })); P(s < 0 ? 6 : 7, c4, () => b.box(.085, .06, .21, s * .085, 0, .035, '#3a2618')); }
+    P(8, 0, () => b.cyl(.15, .2, kilt ? .4 : .36, 0, kilt ? .56 : .6, 0, '#fff', { seg: 10, sz: .85 })); for (const s of [-1, 1]) { P(s < 0 ? 4 : 5, kilt ? 2 : 1, () => b.cyl(.075, .062, .3, s * .085, .46, 0, '#fff', { seg: 6 })); P(s < 0 ? 6 : 7, kilt ? 2 : 1, () => b.cyl(.06, .045, .43, s * .085, .05, 0, '#fff', { seg: 6 })); P(s < 0 ? 15 : 16, c4, () => b.box(.085, .06, .21, s * .085, 0, .035, '#3a2618')); }
     if (tun && extra !== 'mail') P(0, c4, () => b.cyl(.157, .157, .04, 0, .94, 0, '#4a2f1d', { seg: 8, sz: .68 }));
   } else if (w) {
     P(8, 0, () => b.cyl(.15, .2, .47, 0, .47, 0, '#fff', { seg: 10, open: 0 }));
@@ -546,58 +719,100 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
     if (extra === 'apron' || extra === 'apron2') { const c = extra === 'apron' ? '#fdfcf6' : '#d8cfb8'; P(8, c4, () => b.box(.24, .44, .02, 0, .48, .185, c, { rx: -.1 })); P(9, c4, () => b.box(.26, .3, .02, 0, .16, .235, c, { rx: -.14 })); }
   } else {
     for (const s of [-1, 1]) {
-      P(s < 0 ? 4 : 5, 1, () => b.cyl(.088, .068, .46, s * .085, .47, 0, '#fff', { seg: 6 }));
-      P(s < 0 ? 6 : 7, 1, () => b.cyl(.068, .055, .42, s * .085, .06, 0, '#fff', { seg: 6 }));
-      P(s < 0 ? 6 : 7, c4, () => b.box(.085, .07, .22, s * .085, 0, .035, '#17161a'));
+      P(s < 0 ? 4 : 5, 1, () => b.cyl(.081, .068, .46, s * .083, .47, 0, '#fff', { seg: 6 }));
+      P(s < 0 ? 6 : 7, 1, () => b.cyl(.068, .055, .42, s * .083, .06, 0, '#fff', { seg: 6 }));
+      P(s < 0 ? 15 : 16, c4, () => b.box(.097, .073, fine ? .17 : .22, s * .085, 0, fine ? .004 : .035, '#17161a'));
     }
     if (extra === 'apron') { P(4, c4, () => b.box(.17, .42, .02, -.085, .5, .095, '#fdfcf6')); P(5, c4, () => b.box(.17, .42, .02, .085, .5, .095, '#fdfcf6')); }
   }
-  if (fine) closeUp(b, P, body, hat, extra, { w, sk, robe, tun, kilt, up });
+  if (fine) closeUp(b, P, hat, extra, { w, sk, robe, tun, kilt, up, face, fz, tool });
   b.q = 0;
-  // tools: part 11 hangs from the right hand, 13 rides on the torso, 14 stays with the feet
+  // Part 11 follows the forearm, 13 rides on the torso, 14 stays on the floor, 17 pivots at the wrist.
   const hx = w ? .175 : .215;
   if (tool === 'shovel') P(13, c4, () => { b.bar([-.18, 1.16, .3], [.1, .5, .92], .018, '#a07a48'); b.box(.26, .03, .32, .14, .4, 1.04, '#8a9196', { rx: .5, metal: .8 }); b.rock(.09, .14, .47, 1.04, '#121214'); });
   if (tool === 'tray') P(13, c4, () => { b.cyl(.24, .24, .02, .02, 1.12, .42, '#c9d0d2', { seg: 10, metal: .8 }); b.cyl(.04, .03, .12, -.06, 1.14, .42, '#d6e6ea', { seg: 5 }); b.sph(.07, .1, 1.17, .4, '#f5f2ea', { seg: 6 }); b.cyl(.04, .03, .06, .02, 1.14, .52, '#fff', { seg: 5 }); });
   if (tool === 'broom') P(13, c4, () => { b.bar([-.12, 1.3, .25], [.16, .1, .75], .016, '#a07a48'); b.box(.34, .09, .1, .16, .0, .76, '#c9a55a'); });
-  if (tool === 'violin') P(13, c4, () => { b.box(.1, .035, .3, -.14, 1.42, .22, '#8a4a1c', { ry: .5, metal: .3 }); b.box(.025, .025, .24, -.27, 1.43, .43, '#241710', { ry: .5 }); });
-  if (tool === 'cello') P(14, c4, () => { b.box(.36, .62, .16, 0, .15, .42, '#8a4a1c', { metal: .3, rx: -.12 }); b.bar([0, .75, .38], [0, 1.35, .2], .022, '#241710'); });
-  if (tool === 'violin') P(11, c4, () => b.bar([hx, .86, -.25], [hx, .86, .35], .008, '#e9dfc8'));
+  if (tool === 'violin' || tool === 'cello') stringInstrument(b, P, fine, tool === 'cello' ? CELLO : VIOLIN);
   if (tool === 'oilcan') P(11, c4, () => { b.cyl(.03, .07, .1, hx, .72, .02, '#c0713f', { seg: 6, metal: .8 }); b.bar([hx, .8, .02], [hx, .84, .2], .01, '#c0713f'); });
-  if (tool === 'book') P(13, c4, () => { b.box(.14, .015, .19, -.07, 1.1, .3, '#fbf6e6', { rz: .2, rx: -.5 }); b.box(.14, .015, .19, .07, 1.1, .3, '#fbf6e6', { rz: -.2, rx: -.5 }); });
-  if (tool === 'cane') P(11, c4, () => b.bar([hx, .88, .03], [hx, .02, .06], .013, '#2a1c14'));
+  if (tool === 'book') P(13, c4, () => {
+    for (const s of [-1, 1]) {
+      b.box(.153, .014, .2, s * .073, 1.086, .298, '#724533', { rz: -s * .2, rx: -.5 });
+      if (fine) for (let i = -2; i <= 2; i++) b.box(i === 2 ? .066 : .1, .003, .005, s * .07, 1.117 + .012 * i, .29 + .022 * i, '#967f69', { rz: -s * .2, rx: -.5 });
+    }
+     b.box(.14, .015, .19, -.07, 1.1, .3, '#fbf6e6', { rz: .2, rx: -.5 }); b.box(.14, .015, .19, .07, 1.1, .3, '#fbf6e6', { rz: -.2, rx: -.5 }); });
+  if (tool === 'cane') P(17, c4, () => b.bar([hx, .88, .03], [hx, .02, .06], .013, '#2a1c14'));
   if (tool === 'parasol') P(13, c4, () => { b.bar([.18, 1.0, .1], [.2, 2.0, .02], .011, '#6b4a2a'); b.cyl(.02, .5, .2, .2, 1.9, .02, '#f3e4c8', { seg: 9, open: 1 }); });
-  if (tool === 'glass') P(11, c4, () => b.cyl(.03, .02, .11, hx, .82, .05, '#e6c86a', { seg: 5 }));
+  if (tool === 'glass') P(17, c4, () => b.cyl(.03, .02, .11, hx, .82, .05, '#e6c86a', { seg: 5 }));
   if (tool === 'racket') P(11, c4, () => { b.bar([hx, .86, 0], [hx, .56, .12], .012, '#8a4a1c'); b.tor(.11, .012, hx, .46, .16, '#8a4a1c', { seg: 9, ry: Math.PI / 2 }); });
-  if (tool === 'bag') P(11, c4, () => { b.box(.12, .3, .44, hx, .5, 0, '#6d3f22'); b.box(.13, .03, .45, hx, .6, 0, '#33231a'); });
+  if (tool === 'bag') P(17, c4, () => { b.box(.12, .3, .44, hx, .5, 0, '#6d3f22'); b.box(.13, .03, .45, hx, .6, 0, '#33231a'); });
   if (tool === 'mailbag') P(13, c4, () => { b.sph(.24, .1, 1.45, -.24, '#e4d8ba', { seg: 7, sy: 1.3 }); });
-  if (tool === 'glasses') P(13, c4, () => { for (const s of [-.04, .04]) b.cyl(.028, .022, .14, s, 1.62, .17, '#17181a', { seg: 6, rx: Math.PI / 2, mid: 1 }); });
+  if (tool === 'glasses') P(1, c4, () => {
+    b.box(.09, .018, .035, 0, 1.618, .184, '#403b36');
+    for (const s of [-.04, .04]) {
+      b.cyl(.034, .022, .14, s, 1.625, .17, '#17181a', { seg: 8, rx: Math.PI / 2, mid: 1 });
+      b.rod(.028, .005, s, 1.625, .241, 'z', '#537b89', { seg: 8, metal: .65 });
+      if (fine) b.rod(.035, .01, s, 1.625, .233, 'z', '#b99553', { seg: 8, metal: .5 });
+    }
+  });
   if (tool === 'wrench') P(11, c4, () => { b.bar([hx, .86, 0], [hx, .86, .38], .016, '#9aa2a6', { metal: .9 }); b.box(.05, .08, .07, hx, .82, .4, '#9aa2a6', { metal: .9 }); });
   if (tool === 'barrow') P(14, c4, () => { b.box(.52, .3, .66, 0, .38, .85, '#4a4f52'); for (let i = 0; i < 5; i++) b.rock(.15, -.14 + (i % 3) * .14, .72 + (i % 2) * .06, .65 + i * .09, '#141416'); b.tor(.17, .035, 0, .19, 1.22, '#2f3336', { seg: 9, ry: Math.PI / 2 }); for (const s of [-.2, .2]) b.bar([s, .4, .6], [s * 1.05, .84, .1], .02, '#7a5a34'); });
   if (tool === 'trolley') P(14, c4, () => { b.box(.5, .04, .75, 0, .8, .7, '#7a4e2c'); b.box(.5, .04, .75, 0, .35, .7, '#7a4e2c'); for (const s of [-.23, .23]) for (const q of [.36, 1.04]) b.box(.03, .85, .03, s, 0, q, '#cfa24a'); for (let i = 0; i < 5; i++) b.sph(.06, -.15 + (i % 3) * .15, .88, .5 + i * .1, ['#d86a5a', '#e9d8a6', '#c08a4a'][i % 3], { seg: 5 }); });
   if (tool === 'bucket') P(14, c4, () => { b.cyl(.14, .11, .24, .4, 0, .3, '#8a9196', { seg: 8, metal: .6 }); b.box(.22, .08, .12, -.05, .02, .62, '#c9a55a'); });
-  if (tool === 'pan') P(11, c4, () => { b.cyl(.13, .1, .06, hx, .82, .24, '#c0713f', { seg: 8, metal: .8 }); b.bar([hx, .86, .02], [hx, .86, .14], .013, '#33231a'); });
+  if (tool === 'pan') P(17, c4, () => { b.cyl(.13, .1, .06, hx, .82, .24, '#c0713f', { seg: 8, metal: .8 }); b.bar([hx, .86, .02], [hx, .86, .14], .013, '#33231a'); });
   if (tool === 'letter') P(13, c4, () => { b.box(.15, .1, .02, -.05, 1.12, .32, '#fbf6e6', { rx: -.7 }); });
   if (tool === 'towel') P(13, c4, () => b.box(.34, .1, .2, 0, 1.06, .3, '#fbf9f2'));
   if (tool === 'ball') P(14, c4, () => b.sph(.13, .1, .13, .6, '#c23b34', { seg: 8 }));
   if (tool === 'hoop') P(14, c4, () => b.tor(.32, .015, .28, .34, .2, '#c98d45', { seg: 16, ry: Math.PI / 2 }));
   if (tool === 'pipe') P(1, c4, () => { b.bar([.03, 1.57, .1], [.06, 1.54, .2], .01, '#33231a'); b.cyl(.02, .015, .04, .06, 1.54, .2, '#5d2c1b', { seg: 5 }); });
-  if (tool === 'accordion') P(13, c4, () => { b.box(.34, .24, .16, 0, 1.02, .2, '#8f2b26'); b.box(.06, .26, .17, -.18, 1.01, .2, '#1c1d1f'); b.box(.06, .26, .17, .18, 1.01, .2, '#1c1d1f'); });
-  if (tool === 'suitcase') P(14, c4, () => { b.box(.36, .52, .22, .34, .06, -.18, '#7d2f38'); b.box(.02, .42, .02, .24, .58, -.18, '#3a3d42'); b.box(.02, .42, .02, .44, .58, -.18, '#3a3d42'); b.box(.22, .02, .02, .34, 1.0, -.18, '#3a3d42'); });
-  if (tool === 'case') P(11, c4, () => { b.box(.09, .3, .4, hx, .5, 0, '#4a2f1d'); });
-  if (tool === 'mobile') P(11, c4, () => b.box(.07, .015, .14, hx, .82, .04, '#1b1d22')); if (tool === 'mobile') P(11, c4, () => b.box(.055, .017, .12, hx, .82, .04, '#a8d8f0', { glow: .8 }));
-  if (tool === 'laptop') P(13, c4, () => { b.box(.32, .02, .22, 0, 1.04, .36, '#9aa0a6'); b.box(.32, .21, .015, 0, 1.05, .47, '#9aa0a6', { rx: .2 }); b.box(.29, .18, .017, 0, 1.065, .462, '#bcd9ea', { rx: .2, glow: .7 }); });
+  if (tool === 'accordion') {
+    P(24, c4, () => {
+      b.box(.34, .24, .16, 0, 1.02, .2, '#8f2b26');
+      for (let i = -6; i <= 6; i++) b.box(.009, .246, .17, i * .023, 1.017, .2, '#521e1b');
+    });
+    P(23, c4, () => {
+      for (const s of [-1, 1]) b.box(.069, .26, .176, .18 * s, 1.01, .2, '#1c1d1f');
+      for (let i = 0; i < 10; i++) {
+        b.box(.052, .02, .012, .18, 1.027 + i * .023, .294, '#ede8d6');
+        if (i % 7 !== 2 && i % 7 !== 6) b.box(.028, .009, .014, .166, 1.044 + i * .023, .303, '#282421');
+        if (fine) b.sph(.006, -.18, 1.037 + i * .023, .29, '#ede8d6', { seg: 4 });
+      }
+    });
+  }
+  if (tool === 'suitcase') P(14, c4, () => {
+    for (const x of [.21, .47]) {
+      b.cyl(.034, .034, .045, x, .034, -.18, '#242126', { seg: 7, rz: Math.PI / 2, mid: 1 });
+      b.box(.022, .52, .23, x, .06, -.18, '#612833');
+    }
+     b.box(.36, .52, .22, .34, .06, -.18, '#7d2f38'); b.box(.02, .33, .02, .24, .58, -.18, '#3a3d42'); b.box(.02, .33, .02, .44, .58, -.18, '#3a3d42'); b.box(.22, .023, .025, .34, .9, -.18, '#3a3d42'); });
+  if (tool === 'case') P(17, c4, () => {
+    b.box(.09, .3, .4, hx, .5, 0, '#4a2f1d');
+    b.box(.095, .014, .406, hx, .693, 0, '#372318');
+    for (const z of [-.137, .137]) b.box(.103, .052, .032, hx, .67, z, '#d3a25d', { metal: .65 });
+  });
+  if (tool === 'case' || tool === 'bag') P(17, c4, () => {
+    for (const z of [-.073, .073]) b.box(.02, .066, .018, hx, .795, z, '#3a2920');
+    b.box(.021, .018, .162, hx, .85, 0, '#372318');
+  });
+  if (tool === 'mobile') P(17, c4, () => b.box(.07, .015, .14, hx, .82, .04, '#1b1d22')); if (tool === 'mobile') P(17, c4, () => b.box(.055, .017, .12, hx, .82, .04, '#a8d8f0', { glow: .8 }));
+  if (tool === 'laptop') P(13, c4, () => {
+    if (fine) for (let i = 0; i < 5; i++) b.box(.263, .004, .018, 0, 1.06, .313 + i * .027, '#3f454b');
+     b.box(.32, .02, .22, 0, 1.04, .36, '#9aa0a6'); b.box(.32, .21, .015, 0, 1.05, .47, '#9aa0a6', { rx: .2 }); b.box(.29, .18, .017, 0, 1.065, .462, '#bcd9ea', { rx: .2, glow: .7 }); });
   if (tool === 'wands') for (const [q, s] of [[10, -1], [11, 1]]) P(q, c4, () => b.bar([s * .215, .86, 0], [s * .215, .5, .04], .022, '#ffb020', { glow: 1.6 }));
-  if (tool === 'camera') P(13, c4, () => { b.box(.15, .1, .08, 0, 1.17, .17, '#2a2420'); b.cyl(.035, .035, .06, 0, 1.22, .23, '#8a8f94', { seg: 8, rx: Math.PI / 2, mid: 1, metal: .8 }); });
+  if (tool === 'camera') P(13, c4, () => {
+    b.box(.148, .02, .08, 0, 1.257, .17, '#847565', { metal: .55 });
+    b.rod(.029, .008, 0, 1.22, .262, 'z', '#344a57', { seg: 8, metal: .5 });
+    b.box(.035, .016, .027, -.04, 1.274, .175, '#403b36');
+     b.box(.15, .1, .08, 0, 1.17, .17, '#2a2420'); b.cyl(.035, .035, .06, 0, 1.22, .23, '#8a8f94', { seg: 8, rx: Math.PI / 2, mid: 1, metal: .8 }); });
   if (tool === 'paper') P(13, c4, () => { b.box(.46, .34, .01, 0, 1.12, .34, '#ece8da', { rx: -.35 }); b.box(.36, .05, .012, 0, 1.38, .25, '#3a3a3a', { rx: -.35 }); });
   if (tool === 'headset') P(1, c4, () => { b.tor(.115, .012, 0, 1.63, 0, '#1c1e22', { seg: 10, arc: Math.PI }); for (const s of [-1, 1]) b.cyl(.04, .04, .035, s * .115, 1.61, 0, '#1c1e22', { seg: 7, rz: Math.PI / 2, mid: 1 }); });
   if (tool === 'shell') P(13, c4, () => { b.rod(.075, .62, 0, 1.12, .3, 'x', '#c89a3c', { metal: .8, seg: 8 }); b.cyl(.0, .075, .2, .41, 1.12, .3, '#7a8288', { rz: -Math.PI / 2, mid: 1, seg: 8, metal: .6 }); });
   if (tool === 'chock') P(14, c4, () => { for (const s of [-1, 1]) b.box(.34, .16, .12, s * .42, .3, .1, '#e6b81f'); });
   if (tool === 'hose') P(14, c4, () => { b.bar([.1, .95, .35], [.3, .05, .9], .035, '#23262b'); b.bar([.3, .05, .9], [1.3, .05, 1.2], .035, '#23262b'); });
-  if (tool === 'spear') P(11, c4, () => { b.bar([hx, .05, .05], [hx, 2.35, .05], .016, '#7a5a34'); b.cyl(0, .04, .22, hx, 2.33, .05, '#b9c0c4', { seg: 4, metal: .8 }); });
-  if (tool === 'halberd') P(11, c4, () => { b.bar([hx, .05, .05], [hx, 2.3, .05], .017, '#5d4226'); b.box(.02, .26, .2, hx, 1.95, .14, '#b9c0c4', { metal: .8 }); b.cyl(0, .03, .22, hx, 2.3, .05, '#b9c0c4', { seg: 4, metal: .8 }); });
+  if (tool === 'spear') P(17, c4, () => { b.bar([hx, .05, .05], [hx, 2.35, .05], .016, '#7a5a34'); b.cyl(0, .04, .22, hx, 2.33, .05, '#b9c0c4', { seg: 4, metal: .8 }); });
+  if (tool === 'halberd') P(17, c4, () => { b.bar([hx, .05, .05], [hx, 2.3, .05], .017, '#5d4226'); b.box(.02, .26, .2, hx, 1.95, .14, '#b9c0c4', { metal: .8 }); b.cyl(0, .03, .22, hx, 2.3, .05, '#b9c0c4', { seg: 4, metal: .8 }); });
   if (tool === 'sword' || tool === 'gladius') P(11, c4, () => { const L = tool === 'sword' ? .8 : .5; b.box(.03, .03, .15, hx, .85, .0, '#c9a24a'); b.box(.045, .012, L, hx, .86, .08 + L / 2, '#cfd6da', { metal: .9 }); });
   if (tool === 'gladius' || tool === 'shield') P(10, c4, () => { b.box(.04, .72, .46, -hx - .09, .55, .06, tool === 'shield' ? '#2f4f8f' : '#a8322a'); b.sph(.07, -hx - .12, .92, .06, '#d8a83a', { seg: 7, metal: .7 }); b.box(.045, .04, .46, -hx - .091, .9, .06, '#e6c33a'); });
-  if (tool === 'trident') P(11, c4, () => { b.bar([hx, .1, .05], [hx, 1.95, .05], .016, '#7a5a34'); for (const d of [-.09, 0, .09]) b.bar([hx + d, 1.95, .05], [hx + d, 2.2, .05], .01, '#cfd6da', { metal: .8 }); b.box(.2, .02, .02, hx, 1.94, .05, '#cfd6da', { metal: .8 }); });
+  if (tool === 'trident') P(17, c4, () => { b.bar([hx, .1, .05], [hx, 1.95, .05], .016, '#7a5a34'); for (const d of [-.09, 0, .09]) b.bar([hx + d, 1.95, .05], [hx + d, 2.2, .05], .01, '#cfd6da', { metal: .8 }); b.box(.2, .02, .02, hx, 1.94, .05, '#cfd6da', { metal: .8 }); });
   if (tool === 'bow') P(10, c4, () => { b.tor(.55, .014, -hx, .86, -.3, '#7a5a34', { seg: 14, arc: 2.2, rz: 0, ry: Math.PI / 2, rx: 0 }); });
   if (tool === 'mallet') P(11, c4, () => { b.bar([hx, .86, -.02], [hx, .86, .3], .016, '#a07a48'); b.cyl(.05, .05, .15, hx, .86, .32, '#8a6a42', { seg: 7, mid: 1 }); });
   if (tool === 'basket') P(13, c4, () => { b.cyl(.2, .14, .2, 0, 1.0, .33, '#b08a4c', { seg: 9 }); for (let i = 0; i < 6; i++) b.sph(.065, Math.cos(i) * .1, 1.2, .33 + Math.sin(i) * .1, ['#c1332b', '#e0b24a', '#6f8f3a'][i % 3], { seg: 5 }); });
@@ -606,20 +821,27 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
   if (tool === 'rope') P(13, c4, () => { b.bar([.1, 1.08, .34], [.14, .95, 1.7], .02, '#c9b284'); b.bar([.1, 1.08, .34], [.18, 1.0, -.7], .02, '#c9b284'); });
   if (tool === 'torch') P(11, c4, () => { b.bar([hx, .8, .02], [hx, 1.12, .1], .018, '#5d4226'); b.sph(.055, hx, 1.2, .12, '#ffb04a', { seg: 6, sy: 1.6, glow: 2.4 }); });
   if (tool === 'horn') P(13, c4, () => { b.tor(.3, .022, .12, 1.7, .1, '#d8a83a', { seg: 14, arc: 4.6, ry: Math.PI / 2, metal: .8 }); b.cyl(.1, .03, .18, .12, 2.0, .2, '#d8a83a', { seg: 9, rx: 1.4, metal: .8 }); });
-  if (tool === 'trumpet') P(13, c4, () => { b.bar([0, 1.56, .12], [0, 1.66, .95], .016, '#d8a83a', { metal: .8 }); b.cyl(.09, .02, .16, 0, 1.67, 1.0, '#d8a83a', { seg: 9, rx: 1.45, mid: 1, metal: .8 }); });
+  if (tool === 'trumpet') P(13, c4, () => {
+    for (let i = 0; i < 3; i++) {
+      b.cyl(.014, .014, .122, 0, 1.504 + .005 * i, .302 + .039 * i, '#c49741', { seg: 6, metal: .65 });
+      b.cyl(.017, .017, .009, 0, 1.629 + .005 * i, .302 + .039 * i, '#f7e5b3', { seg: 6, metal: .55 });
+    }
+    b.bar([0, 1.514, .286], [0, 1.574, .796], .013, '#e1ae4e', { metal: .65 });
+    b.bar([0, 1.574, .796], [0, 1.645, .824], .013, '#e1ae4e', { metal: .65 });
+     b.bar([0, 1.56, .12], [0, 1.66, .95], .016, '#d8a83a', { metal: .8 }); b.cyl(.09, .02, .16, 0, 1.67, 1.0, '#d8a83a', { seg: 9, rx: 1.45, mid: 1, metal: .8 }); });
   if (tool === 'musket') P(13, c4, () => { b.bar([-.16, 1.0, .2], [.22, 1.5, .42], .02, '#5d3a20'); b.bar([.0, 1.22, .3], [.4, 1.74, .55], .013, '#3a3d42', { metal: .8 }); });
   if (tool === 'fan') P(13, c4, () => { b.bar([.05, 1.0, .3], [.05, 2.5, .5], .016, '#7a5a34'); b.cyl(.34, .34, .02, .05, 2.65, .52, '#e6dcc0', { seg: 10, rx: Math.PI / 2 - .1, mid: 1 }); });
   if (tool === 'yoke') P(13, c4, () => { b.bar([-.62, 1.46, -.02], [.62, 1.46, -.02], .022, '#7a5a34'); for (const s of [-1, 1]) { b.bar([s * .58, 1.46, -.02], [s * .58, .8, -.02], .006, '#33231a'); b.cyl(.13, .1, .24, s * .58, .56, -.02, '#8a6a42', { seg: 9 }); } });
   if (tool === 'pick') P(11, c4, () => { b.bar([hx, .86, -.05], [hx, .86, .62], .016, '#a07a48'); b.box(.03, .42, .05, hx, .65, .6, '#7d868a', { metal: .7 }); });
-  if (tool === 'flag') P(11, c4, () => { b.bar([hx, .2, .05], [hx, 2.9, .05], .016, '#7a5a34'); b.box(.02, .5, .75, hx, 2.35, -.35, '#c1332b'); });
+  if (tool === 'flag') P(17, c4, () => { b.bar([hx, .2, .05], [hx, 2.9, .05], .016, '#7a5a34'); b.box(.02, .5, .75, hx, 2.35, -.35, '#c1332b'); });
   if (tool === 'quill') P(13, c4, () => { b.box(.24, .015, .3, 0, 1.08, .32, '#f3e9cf', { rx: -.35 }); b.bar([.09, 1.12, .3], [.16, 1.3, .24], .008, '#fff'); });
-  if (tool === 'lamp') P(11, c4, () => { b.tor(.05, .007, hx, .8, .03, '#3a3d42', { seg: 8, ts: 3 }); b.cyl(.05, .055, .03, hx, .72, .03, '#3a3d42', { seg: 7 }); b.cyl(.04, .04, .1, hx, .62, .03, '#ffe2a0', { seg: 7, glow: 2.2 }); b.cyl(.055, .055, .03, hx, .59, .03, '#b8862c', { seg: 7, metal: .7 }); });
-  if (tool === 'mug') P(11, c4, () => { b.cyl(.038, .034, .085, hx, .82, .06, '#e8e4da', { seg: 8 }); b.cyl(.033, .033, .004, hx, .902, .06, '#5a3a22', { seg: 8 }); b.tor(.024, .006, hx, .865, .105, '#e8e4da', { seg: 7, ts: 3, ry: Math.PI / 2 }); });
+  if (tool === 'lamp') P(17, c4, () => { b.tor(.05, .007, hx, .8, .03, '#3a3d42', { seg: 8, ts: 3 }); b.cyl(.05, .055, .03, hx, .72, .03, '#3a3d42', { seg: 7 }); b.cyl(.04, .04, .1, hx, .62, .03, '#ffe2a0', { seg: 7, glow: 2.2 }); b.cyl(.055, .055, .03, hx, .59, .03, '#b8862c', { seg: 7, metal: .7 }); });
+  if (tool === 'mug') P(17, c4, () => { b.cyl(.038, .034, .085, hx, .82, .06, '#e8e4da', { seg: 8 }); b.cyl(.033, .033, .004, hx, .902, .06, '#5a3a22', { seg: 8 }); b.tor(.024, .006, hx, .865, .105, '#e8e4da', { seg: 7, ts: 3, ry: Math.PI / 2 }); });
   if (tool === 'brush') P(11, c4, () => { b.bar([hx, .86, -.04], [hx, .86, .17], .013, '#a07a48'); b.box(.1, .03, .06, hx, .845, .19, '#8a9196', { metal: .6 }); b.box(.095, .03, .1, hx, .845, .26, '#d8c9a0'); });
   if (tool === 'mop') P(13, c4, () => { b.bar([-.12, 1.35, .22], [.16, .12, .72], .015, '#a07a48'); for (let i = 0; i < 6; i++) b.bar([.16, .14, .72], [.16 + Math.cos(i * 1.05) * .15, .015, .72 + Math.sin(i * 1.05) * .13], .024, '#e4dfd0'); });
-  if (tool === 'balloon') P(11, c4, () => { b.bar([hx, .86, .03], [hx + .06, 1.95, .05], .004, '#e8e4da'); b.sph(.17, hx + .06, 2.14, .05, ['#d8302a', '#2f7fd0', '#f0b82a'][hat.length % 3], { seg: 9, sy: 1.2 }); });
+  if (tool === 'balloon') P(17, c4, () => { b.bar([hx, .86, .03], [hx + .06, 1.95, .05], .004, '#e8e4da'); b.sph(.17, hx + .06, 2.14, .05, ['#d8302a', '#2f7fd0', '#f0b82a'][hat.length % 3], { seg: 9, sy: 1.2 }); });
   if (tool === 'sack') P(13, c4, () => { b.sph(.2, .1, 1.42, -.22, '#a5804a', { seg: 8, sy: 1.25 }); b.cyl(.05, .09, .1, .14, 1.62, -.16, '#8d6c3c', { seg: 6 }); });
-  if (tool === 'staff') P(11, c4, () => { b.bar([hx, .02, .05], [hx, 1.72, .05], .016, '#6b4a2a'); b.sph(.03, hx, 1.74, .05, '#8a6a42', { seg: 6 }); });
+  if (tool === 'staff') P(17, c4, () => { b.bar([hx, .02, .05], [hx, 1.72, .05], .016, '#6b4a2a'); b.sph(.03, hx, 1.74, .05, '#8a6a42', { seg: 6 }); });
   if (tool === 'poles') for (const [q, d] of [[10, -1], [11, 1]]) P(q, c4, () => { b.bar([d * hx, .9, .04], [d * (hx + .05), .02, -.12], .009, '#3a3d42'); b.tor(.045, .007, d * (hx + .045), .1, -.105, '#d8302a', { seg: 8, ts: 3, rx: Math.PI / 2 }); });
   if (tool === 'hammer') P(11, c4, () => { b.bar([hx, .86, -.03], [hx, .86, .24], .013, '#a07a48'); b.box(.04, .13, .045, hx, .8, .25, '#6d767b', { metal: .8 }); });
   if (tool === 'trowel') P(11, c4, () => { b.bar([hx, .86, -.02], [hx, .86, .1], .014, '#a07a48'); b.box(.09, .008, .17, hx, .85, .19, '#b9c0c4', { metal: .8 }); });
@@ -632,23 +854,37 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
   return b.geo();
 }
 // what you only see when you are right next to somebody: a face, fingers, seams, folds, buttons and shoes
-function closeUp(b, P, body, hat, extra, { w, sk, robe, tun, kilt, up }) {
-  const c4 = 4, fz = hat === 'hood' || hat === 'veil' ? .044 : hat === 'scarf' ? .034 : 0, hx = w ? .175 : .215, bare = ['none', 'bun', 'long', 'bob'].includes(hat), T0 = w ? .72 : .64, both = f => { f(-1); f(1); };
-  if (hat !== 'helm') {
-    P(1, c4, () => { both(s => { b.sph(.0165, s * .036, 1.628, .087 + fz, '#f6f2ea', { seg: 5, sy: .72 }); b.sph(.0082, s * .0355, 1.628, .0975 + fz, '#33221a', { seg: 4 }); b.sph(.0028, s * .034 + .003, 1.6315, .1045 + fz, '#ffffff', { seg: 3, glow: .4 }); if (w) b.box(.036, .004, .008, s * .037, 1.639, .099 + fz, '#1d1512', { rz: s * .15 }); }); for (let i = -2; i <= 2; i++) b.box(.0115, w ? .0085 : .0055, .008, i * .0098, 1.5535 + i * i * .0021, .0925 - i * i * .001 + fz, w ? '#b5434a' : '#8f4a40', { rz: i * .24 }); });
-    P(1, 2, () => { both(s => { b.sph(.018, s * .036, 1.6355, .0848 + fz, '#fff', { seg: 5, half: 1, sy: .62 }); if (!fz && hat !== 'scarf') b.sph(.024, s * .099, 1.608, .0, '#fff', { seg: 5, sx: .45, sy: 1.15 }); b.sph(.026, s * .046, 1.594, .0655 + fz, '#fff', { seg: 6 }); b.sph(.008, s * .012, 1.587, .108 + fz, '#fff', { seg: 3 }); }); b.bar([0, 1.64, .094 + fz], [0, 1.594, .114 + fz], .0085, '#fff', { seg: 4 }); b.sph(.0125, 0, 1.592, .112 + fz, '#fff', { seg: 4 }); b.sph(.034, 0, 1.527, .054 + fz, '#fff', { seg: 6, sy: .8 }); });
+function closeUp(b, P, hat, extra, { w, sk, robe, tun, kilt, up, face, fz, tool }) {
+  const c4 = 4, hx = w ? .175 : .215, bare = ['none', 'bun', 'long', 'bob'].includes(hat), T0 = w ? .72 : .64, both = f => { f(-1); f(1); };
+  if (face) {
+    P(12, c4, () => { both(s => { b.sph(.0165, s * .036, 1.628, .087 + fz, '#f6f2ea', { seg: 5, sy: .72 }); b.sph(.009, s * .0355, 1.628, .0975 + fz, '#33221a', { seg: 4 }); b.sph(.0028, s * .034 + .003, 1.6315, .1045 + fz, '#ffffff', { seg: 3, glow: .4 }); if (w) b.box(.032, .003, .008, s * .037, 1.639, .099 + fz, '#1d1512', { rz: s * .02 }); }); });
+    if (extra !== 'beard') P(1, c4, () => { for (let i = -2; i <= 2; i++) b.box(.0115, w ? .0085 : .0055, .008, i * .0098, 1.5535 + i * i * .0021, .0925 - i * i * .001 + fz, w ? '#b5434a' : '#8f4a40', { rz: i * .24 }); });
+    P(1, 2, () => { both(s => { b.sph(.017, s * .036, 1.6375, .084 + fz, '#fff', { seg: 5, half: 1, sy: .62 }); if (!fz && hat !== 'scarf') b.sph(.024, s * .099, 1.608, .0, '#fff', { seg: 5, sx: .45, sy: 1.15 }); b.sph(.038, s * .039, 1.592, .048 + fz, '#fff', { seg: 6 }); b.sph(.007, s * .009, 1.589, .105 + fz, '#fff', { seg: 3 }); }); b.bar([0, 1.64, .094 + fz], [0, 1.594, .114 + fz], .0085, '#fff', { seg: 4 }); b.sph(.0125, 0, 1.594, .11 + fz, '#fff', { seg: 4 }); b.sph(.052, 0, 1.551, .038 + fz, '#fff', { seg: 6, sy: .8 }); });
     P(1, 5, () => { both(s => b.box(.032, .0068, .01, s * .037, 1.6545, .0915 + fz, '#fff', { rz: -s * .06 })); if (bare && extra !== 'beard') { for (let i = 0; i < 7; i++) { const a = -.95 + i * .317; b.sph(.024, Math.sin(a) * .094, 1.703 - Math.abs(a) * .028, Math.cos(a) * .082 - .008, '#fff', { seg: 4, sy: .8 }); } both(s => b.box(.012, .05, .03, s * .1, 1.59, .022, '#fff')); } if (hat === 'long') for (let i = 0; i < 9; i++) b.bar([-.088 + i * .022, 1.62, -.118 + Math.abs(i - 4) * .006], [-.096 + i * .024, 1.35 - (i % 3) * .02, -.115], .013, '#fff', { seg: 3 }); if (hat === 'bun') for (let i = 0; i < 6; i++) b.bar([-.07 + i * .028, 1.69, -.06], [0, 1.72, -.13], .01, '#fff', { seg: 3 }); });
   }
-  // hands: a palm, four fingers and a thumb
-  both(s => P(s < 0 ? 10 : 11, 2, () => { b.box(.028, .062, .07, s * hx, .815, .002, '#fff'); for (let i = 0; i < 4; i++) { const z = -.026 + i * .0185, l = [.045, .056, .06, .052][i]; b.bar([s * hx, .82, z], [s * (hx - .006), .82 - l * .62, z + .003], .0088, '#fff', { seg: 3 }); b.bar([s * (hx - .006), .82 - l * .62, z + .003], [s * (hx - .02), .82 - l * 1.05, z + .008], .0078, '#fff', { seg: 3 }); } b.bar([s * hx, .848, .032], [s * (hx - .014), .812, .056], .0098, '#fff', { seg: 3 }); b.bar([s * (hx - .014), .812, .056], [s * (hx - .02), .787, .056], .0085, '#fff', { seg: 3 }); }));
+  // Relaxed fingers for empty hands, a shorter curled grip around handles.
+  const grip = grips[tool] || 0;
+  both(s => P(s < 0 ? 10 : 11, 2, () => {
+    const hold = grip && (s > 0 || [1, 2, 3, 7, 9, 10, 12, 13, 17, 18, 19, 20].includes(grip));
+    const base = hold ? .839 : .819;
+    b.box(.034, .875 - base, .066, s * hx, base, .002, '#fff');
+    for (let i = 0; i < 4; i++) {
+      const z = -.026 + i * .0185, l = [.045, .056, .06, .052][i];
+      const middle = [s * (hx - (hold ? .022 : .006)), base - l * (hold ? .35 : .62), z + .003];
+      b.bar([s * hx, base, z], middle, .009, '#fff', { seg: 3 });
+      b.bar(middle, [s * (hx - (hold ? .046 : .02)), base - l * (hold ? .15 : 1.05), z + .008], .008, '#fff', { seg: 3 });
+    }
+    b.bar([s * hx, .858, .032], [s * (hx - .014), base, .054], .011, '#fff', { seg: 3 });
+    b.bar([s * (hx - .014), base, .054], [s * (hx - .034), base - .014, .042], .009, '#fff', { seg: 3 });
+  }));
   // shoulders, elbows and cuffs
   const slv = kilt || extra === 'bare';
-  both(s => { P(s < 0 ? 2 : 3, up, () => { b.sph(.056, s * hx * .985, 1.405, 0, '#fff', { seg: 6 }); b.tor(.047, .005, s * hx, 1.2, 0, '#fff', { seg: 6, ts: 3, rx: 1.35 }); }); P(s < 0 ? 10 : 11, slv ? 2 : 0, () => { b.sph(.0445, s * hx, 1.138, 0, '#fff', { seg: 6 }); if (!slv) { b.tor(.04, .006, s * hx, .925, 0, '#fff', { seg: 6, ts: 3, rx: Math.PI / 2 }); b.tor(.042, .004, s * hx, 1.06, 0, '#fff', { seg: 6, ts: 3, rx: 1.8 }); } }); if (!slv) P(s < 0 ? 10 : 11, extra === 'shirt' ? c4 : 1, () => b.cyl(.0385, .0385, .02, s * hx, .893, 0, '#f7f4ec', { seg: 6 })); });
+  both(s => { P(s < 0 ? 2 : 3, up, () => { b.sph(.055, s * hx * .962, 1.397, 0, '#fff', { seg: 6 }); b.tor(.047, .005, s * hx, 1.2, 0, '#fff', { seg: 6, ts: 3, rx: 1.35 }); }); P(s < 0 ? 10 : 11, slv ? 2 : 0, () => { b.sph(.0445, s * hx, 1.138, 0, '#fff', { seg: 6 }); if (!slv) { b.tor(.04, .006, s * hx, .925, 0, '#fff', { seg: 6, ts: 3, rx: Math.PI / 2 }); b.tor(.042, .004, s * hx, 1.06, 0, '#fff', { seg: 6, ts: 3, rx: 1.8 }); } }); if (!slv) P(s < 0 ? 10 : 11, extra === 'shirt' ? c4 : 1, () => b.cyl(.0385, .0385, .02, s * hx, .893, 0, '#f7f4ec', { seg: 6 })); });
   const fr = y => T0 * (w ? (y < 1.13 ? lerpF(.15, .105, (y - .94) / .19) : lerpF(.105, .15, (y - 1.13) / .3)) : lerpF(.15, .185, (y - .93) / .5));
   if (!up && !['plate', 'mail', 'vest'].includes(extra)) {
-    P(0, 0, () => { b.tor(.066, .013, 0, 1.462, .003, '#fff', { seg: 8, ts: 4, rx: Math.PI / 2, sy: .9 }); if (!w && !tun && !robe) { both(s => { b.box(.034, .2, .012, s * .055, 1.215, fr(1.31) + .001, '#fff', { rz: s * .3, rx: -.05 }); b.box(.062, .014, .012, s * .092, 1.055, fr(1.06) - .012, '#fff', { ry: s * .34 }); }); b.cyl(.158, .166, .075, 0, .858, 0, '#fff', { seg: 8, sz: .66 }); } });
+    P(0, 0, () => { b.tor(.066, .013, 0, 1.462, .003, '#fff', { seg: 8, ts: 4, rx: Math.PI / 2, sy: .9 }); if (!w && !tun && !robe) { both(s => { b.box(.034, .2, .012, s * .055, 1.215, fr(1.31) + .001, '#fff', { rz: s * .3, rx: -.05 }); b.box(.062, .014, .012, s * .092, 1.055, fr(1.06) - .012, '#fff', { ry: s * .34 }); });  } });
     if (extra === '' || extra === 'shirt' || extra === 'belt') P(0, c4, () => { if (!robe) for (let i = 0; i < (w ? 5 : 3); i++) { const y = w ? 1.16 + i * .052 : .985 + i * .062; b.sph(.0085, 0, y, fr(y) + (extra === 'shirt' ? .004 : .001), w ? '#efe6cf' : '#1e1c1c', { seg: 4 }); } if (!w && !tun && !robe && extra === '') { b.box(.042, .008, .008, .078, 1.262, fr(1.26) - .008, '#efece2', { ry: .3 }); } });
-    if (!w && !robe && !tun) P(0, c4, () => { b.cyl(.1555, .1555, .028, 0, .926, 0, '#2a1d14', { seg: 8, sz: .67 }); b.box(.036, .032, .008, 0, .924, .1035, '#c9a86a', { metal: .7 }); });
+    if (!w && !robe && !tun) P(0, c4, () => { b.cyl(.158, .158, .038, 0, .913, 0, '#2a1d14', { seg: 8, sz: .67 }); b.box(.036, .032, .008, 0, .924, .1035, '#c9a86a', { metal: .7 }); });
   }
   if (w) { P(0, 3, () => b.cyl(.1115, .1115, .032, 0, 1.114, 0, '#fff', { seg: 8, sz: .78 })); if (extra === '') P(0, c4, () => { b.tor(.064, .0045, 0, 1.468, .004, '#e8d9a8', { seg: 9, ts: 3, rx: 1.4, metal: .5 }); b.sph(.009, 0, 1.448, .072, '#e8d9a8', { seg: 4, metal: .6 }); }); }
   // folds down a skirt, a robe or a tunic
@@ -658,75 +894,298 @@ function closeUp(b, P, body, hat, extra, { w, sk, robe, tun, kilt, up }) {
   else if (tun || kilt) { ring(12, 8, 0, .95, .149, .6 - (kilt ? .03 : 0), .199, .85, .011); if (tun) { P(8, 1, () => b.cyl(.201, .203, .022, 0, .6, 0, '#fff', { seg: 10, sz: .86 })); P(0, c4, () => { b.box(.045, .05, .01, 0, .935, .106, '#c9a24a', { metal: .7 }); b.box(.075, .09, .045, -.12, .85, .075, '#5d3a20', { ry: -.5 }); b.box(.078, .035, .05, -.12, .905, .077, '#4a2d18', { ry: -.5 }); }); } }
   else if (w) { ring(14, 8, 0, .93, .149, .475, .199, 1, .0095); ring(14, 9, 0, .475, .199, .04, .269, 1, .0105); P(9, 3, () => { b.cyl(.2705, .272, .016, 0, .036, 0, '#fff', { seg: 10 }); b.cyl(.262, .264, .01, 0, .085, 0, '#fff', { seg: 10 }); }); }
   // knees, turn-ups, soles, toe caps and laces
-  if (!robe && !(w && !sk)) both(s => { const q = s < 0 ? 6 : 7, x = s * (sk ? .08 : .085), ls = sk || kilt ? 2 : 1; P(q, ls, () => { b.sph(sk ? .056 : .067, x, .475, .002, '#fff', { seg: 6 }); if (ls === 1 && !tun) { b.tor(.058, .006, x, .07, 0, '#fff', { seg: 6, ts: 3, rx: Math.PI / 2 }); b.box(.006, .38, .004, x, .08, .062, '#fff'); } }); P(q, c4, () => { const c = tun || kilt ? '#4a3220' : sk ? '#2a2024' : '#1b1a1e'; b.box(.096, .018, .25, x, -.002, .04, tun ? '#2a1c12' : '#0c0c0d'); b.sph(.05, x, .028, .135, c, { seg: 6, sy: .86 }); b.sph(.046, x, .035, -.05, c, { seg: 6 }); if (!sk) for (let i = 0; i < 3; i++) b.box(.046, .006, .008, x, .072 - i * .006, .062 + i * .024, '#8a857a'); }); });
+  if (!robe && !(w && !sk)) both(s => { const q = s < 0 ? 6 : 7, x = s * (sk ? .08 : .085), ls = sk || kilt ? 2 : 1; P(q, ls, () => { b.sph(sk ? .056 : .067, x, .475, .002, '#fff', { seg: 6 }); if (ls === 1 && !tun) { b.tor(.058, .006, x, .07, 0, '#fff', { seg: 6, ts: 3, rx: Math.PI / 2 }); b.box(.006, .38, .004, x, .08, .062, '#fff'); } }); P(q + 9, c4, () => { const c = tun || kilt ? '#4a3220' : sk ? '#2a2024' : '#1b1a1e'; b.box(.096, .018, .25, x, -.002, .04, tun ? '#2a1c12' : '#0c0c0d'); b.sph(.05, x, .032, .112, c, { seg: 6, sy: .69, sz: 1.18 }); b.sph(.046, x, .035, -.05, c, { seg: 6 }); if (!sk) for (let i = 0; i < 3; i++) b.box(.046, .006, .008, x, .072 - i * .006, .062 + i * .024, '#8a857a'); }); });
 }
 const lerpF = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
-// the same person seen from far away: ten boxes, same costume colours, same movements
+// the same person seen from far away: simple silhouettes, same costume colours, same movements
 function figureLow(body, hat) {
   const b = new B(), P = (part, slot) => { b.extra = [part, slot]; }, w = body === 'woman' || body === 'robe', kl = body === 'kilt', bare = ['none', 'bun', 'long', 'bob', ''].includes(hat);
   P(1, 2); b.box(.17, .22, .18, 0, 1.49, 0, '#fff'); P(1, bare ? 5 : 3); b.box(bare ? .2 : hat === 'wide' ? .44 : .25, .1, bare ? .21 : hat === 'wide' ? .44 : .26, 0, 1.66, -.01, '#fff');
-  P(0, kl ? 2 : 0); b.box(w ? .27 : .35, .55, .2, 0, .91, 0, '#fff'); if (kl || body === 'tunic') { P(8, 0); b.box(.32, .36, .24, 0, .58, 0, '#fff'); } for (const s of [-1, 1]) { P(s < 0 ? 2 : 3, kl ? 2 : 0); b.box(.085, .5, .1, s * .215, .92, 0, '#fff'); }
+  P(0, kl ? 2 : 0); b.box(w ? .27 : .35, .55, .2, 0, .91, 0, '#fff'); if (kl || body === 'tunic') { P(8, 0); b.box(.32, .36, .24, 0, .58, 0, '#fff'); } for (const s of [-1, 1]) { P(s < 0 ? 2 : 3, kl ? 2 : 0); b.box(.088, .29, .1, s * (w ? .175 : .215), 1.135, 0, '#fff'); P(s < 0 ? 10 : 11, kl ? 2 : 0); b.box(.075, .28, .085, s * (w ? .175 : .215), .86, 0, '#fff'); }
   if (w) { P(8, 0); b.cyl(.15, .27, .9, 0, .03, 0, '#fff', { seg: 6 }); } else for (const s of [-1, 1]) { P(s < 0 ? 4 : 5, kl ? 2 : 1); b.box(.13, .48, .15, s * .085, .47, 0, '#fff'); P(s < 0 ? 6 : 7, body === 'dress' || kl ? 2 : 1); b.box(.1, .48, .12, s * .085, 0, 0, '#fff'); }
   return b.geo();
 }
 
 // ---- pose shader ----
 const HEAD = /* glsl */`
-attribute vec2 aP; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec3 iC0; attribute vec3 iC1; attribute vec3 iC2; attribute vec3 iC3; attribute vec3 iC4;
+attribute vec2 aP; attribute vec4 iA; attribute vec4 iB; attribute vec4 iC; attribute vec4 iMotion; attribute vec3 iC0; attribute vec3 iC1; attribute vec3 iC2; attribute vec3 iC3; attribute vec3 iC4;
 attribute vec3 aM;
 vec2 rot2(vec2 q,float a){float c=cos(a),s=sin(a);return vec2(q.x*c+q.y*s,-q.x*s+q.y*c);} // (y,z), + swings a hanging limb forward
 void joint(inout vec3 p,inout vec3 n,vec2 piv,float a){vec2 q=rot2(p.yz-piv,a);p.yz=q+piv;n.yz=rot2(n.yz,a);}
 void yawR(inout vec3 p,float a){float c=cos(a),s=sin(a);p=vec3(p.x*c+p.z*s,p.y,-p.x*s+p.z*c);}
 float liftY(float t,float ph,float T){float k=fract(t/T+ph);k=k<.5?k*2.:2.-2.*k;return smoothstep(0.,1.,clamp(k*1.5-.25,0.,1.));}
+// The planted foot travels backwards at route speed. Solve a two-link leg
+// toward this ankle, unrolling the toe only during the return swing.
+void walkLeg(inout vec3 p,inout vec3 n,float part,float gait,float moving,float dy){
+  bool right=part==5.||part==7.||part==16.;
+  float u=fract(gait+(right?.5:0.));
+  float swing=max(0.,2.*u-1.),up=sin(3.141593*swing)*moving;
+  float z=iMotion.y*(.25-u+smoothstep(0.,1.,swing))*moving;
+  float pitch=up*(swing-.62)*1.25;
+  float height=.87+dy-.11*up*up-.14*abs(pitch);
+  float knee=acos(clamp((height*height+z*z-.45*.45-.42*.42)/(.9*.42),-1.,1.));
+  float hip=atan(z,height)+knee*.48;
+  if(part>=15.)joint(p,n,vec2(.06,0.),knee-hip+pitch);
+  if(part>=6.)joint(p,n,vec2(.48,0.),-knee);
+  joint(p,n,vec2(.93,0.),hip);
+}
 void poseP(inout vec3 p,inout vec3 n){
-  float act=floor(iC.x+.5),part=floor(aP.x+.5),t=uTime,ph=iC.y*6.2831853,s1=sin(t*1.3+ph),v=.85+.3*iC.w;
-  float hL=0.,hR=0.,kL=0.,kR=0.,sL=.06,sR=.06,eL=.18,eR=.18,bend=0.,nod=.05*sin(t*.7+ph),turn=.45*sin(t*.31+ph*3.),dy=0.,out_=.06,twist=0.,flat_=0.;
-  vec3 pos=iA.xyz;float yaw=iA.w;float hop=0.;
+  // iMotion = turn interval, stride, cycles per leg of the route, grip.
+  // A quarter in the last component selects the narrower shoulder pivots.
+  float act=iC.x,part=aP.x,t=uTime,ph=iC.y*6.2831853,v=.85+.3*iC.w;
+  float grip=floor(iMotion.w),s1=sin(t*1.3*v+ph),breath=sin(t*1.67*v+ph);
+  float glance=sin(t*.54*v+ph*2.)+.36*sin(t*1.17*v+ph);
+  float hL=0.,hR=0.,kL=0.,kR=0.,sL=-.08,sR=-.08,eL=.22,eR=.22;
+  float bend=.015+.009*breath,nod=.036*s1,turn=.29*glance,dy=0.,out_=.055,twist=.04*s1,flat_=0.;
+  float roll=0.,yaw=iA.w,moving=0.,gait=0.,sw=0.;
+  vec3 pos=iA.xyz;
   bool mv=act==1.||act==6.||act==15.;
-  if(act==0.){sL+=.05*s1;sR-=.05*s1;eR+=max(0.,sin(t*.5+ph))*1.1;sR+=max(0.,sin(t*.5+ph))*.35;twist=.06*s1;}
-  if(mv){
-    vec3 d=iB.xyz-iA.xyz;float L=length(d.xz);float k=fract(t/iB.w+iC.y);float back=step(.5,k);k=back>.5?2.-2.*k:k*2.;
-    float e=clamp(k*1.12-.06,0.,1.);pos=mix(iA.xyz,iB.xyz,e);yaw=atan(d.x,d.z)+back*3.14159;
-    float mov=step(.001,e)*step(e,.999);float w=e*L*4.4+ph;float sw=sin(w)*.5*mov;
-    hL=sw;hR=-sw;kL=max(0.,-sin(w+.9))*.75*mov;kR=max(0.,sin(w+.9))*.75*mov;sL=-sw*.8;sR=sw*.8;eL=.25;eR=.25;dy=abs(cos(w))*.025*mov;turn*=.4;
-    if(act==6.){sL=.55;sR=.55;eL=1.05;eR=1.05;out_=-.1;}
-    if(act==15.){sL=.35+.03*sw;sR=.35-.03*sw;eL=.45;eR=.45;bend=.18;}
+  if(act==0.){
+    float gesture=smoothstep(.55,.95,sin(t*.83*v+ph));
+    sL+=.055*s1;sR+=.29*gesture-.035*s1;eR+=.94*gesture;
+    roll=.035*glance;twist=.09*glance;
   }
-  if(fract(iC.x)>.1&&act<1.5){sL=.55;sR=.55;eL=1.05;eR=1.05;out_=-.1;}
-  if(act==2.||act==5.||act==17.||act==19.||act==22.){hL=1.5;hR=1.5;kL=1.5;kR=1.5;dy=-.42;sL=.5;sR=.5;eL=.9;eR=.9+.15*s1;}
-  if(act==5.){float m=max(0.,sin(t*1.1*v+ph));sR=.55+.5*m;eR=1.1+.9*m;bend=.1+.05*s1;sL=.6;eL=1.;}
-  if(act==17.){dy+=.12*sin(t*4.+ph);bend=.12*sin(t*4.+ph+1.);sL=1.;sR=1.;eL=.35;eR=.35;dy+=.42;}
-  if(act==22.){sL=.62+.05*sin(t*11.*v+ph);sR=.62+.05*sin(t*13.*v+ph+2.);eL=.95;eR=.95;bend=.1+.03*s1;nod=-.16+.05*s1;turn*=.4;}
-  if(act==19.){sL=.75+.12*sin(t*7.*v+ph);sR=.75+.12*sin(t*6.*v+ph+2.);eL=.75;eR=.75;bend=.12+.05*sin(t*1.5+ph);}
+  // Mirror travel() in the CPU picker. Do not orient stationary extras from
+  // a zero length direction. Ease through the turn in the stopped interval.
+  if(mv||act==7.){
+    vec3 d=iB.xyz-iA.xyz;
+    float q=fract(t/iB.w+iC.y),leg=1.-abs(2.*q-1.),edge=min(leg,1.-leg);
+    float h=iMotion.x,run=max(0.,edge-h);
+    float dist=(run<h?.5*run*run/h:run-.5*h)/(1.-3.*h);
+    float e=leg>.5?1.-dist:dist;
+    pos=mix(iA.xyz,iB.xyz,e);
+    float face=.5+(q>=.5?.5:-.5)*smoothstep(0.,h,edge);
+    if(iMotion.z>0.){
+      yaw=atan(d.x,d.z)+face*(iC.w>.5?3.141593:-3.141593);
+      moving=smoothstep(h,2.*h,edge);
+    }
+    gait=(q<.5?e:2.-e)*iMotion.z+iC.y;
+  }
+  if(mv){
+    sw=cos(gait*6.2831853)*moving;
+    dy=-.009*moving-.036*iMotion.y*iMotion.y*sw*sw;
+    sL-=.31*sw;sR+=.31*sw;eL+=.12*(moving-sw);eR+=.12*(moving+sw);
+    twist=-.095*sw;turn*=.4;bend+=.045*moving;
+    roll=.03*sin(gait*6.2831853)*moving;
+    if(act==6.){sL=.29;sR=.29;eL=1.1;eR=1.1;out_=-.03;twist*=.35;}
+    if(act==15.){sL=.25;sR=.25;eL=.72;eR=.72;bend=.18;twist*=.2;}
+  }
+  if(act==2.||act==5.||act==17.||act==19.||act==22.){
+    hL=1.5;hR=1.5;kL=1.52;kR=1.48;dy=-.42;
+    sL=.19;sR=.19;eL=.86;eR=.86+.06*s1;
+    bend-=.075*iC.w;roll=.025*glance;out_=-.07;
+  }
+  if(act==5.){
+    float k=fract(t*.205*v+iC.y),bite=smoothstep(.1,.34,k)-smoothstep(.45,.71,k);
+    sL=.42;eL=.98;sR=.4+.74*bite;eR=.96+1.35*bite;
+    bend=.11+.06*s1;nod=-.18+.08*bite;turn*=.42;out_=-.14-.13*bite;
+  }
+  if(act==17.){float stepY=t*4.+ph;dy=.085*sin(stepY);bend=.12*sin(stepY+1.);sL=1.;sR=1.;eL=.35;eR=.35;}
+  if(act==22.||act==19.){
+    float beat=t*v,activeKeys=act==19.?1.:smoothstep(-.85,-.35,sin(beat*.91+ph));
+    float l=activeKeys*sin(beat*10.+ph),r=activeKeys*sin(beat*13.+ph+2.);
+    sL=.56+.07*l;sR=.56+.07*r;eL=.84+.04*l;eR=.84+.04*r;
+    bend=.09+.023*s1;nod=-.12-.13*activeKeys+.05*s1;turn*=.29;out_=-.16;
+    if(act==19.){twist+=.13*glance;roll=.07*s1;}
+  }
   if(act==3.){float k=fract(t*.33*v+iC.y);float dig=smoothstep(0.,.22,k)-smoothstep(.32,.5,k);float th=smoothstep(.42,.56,k)-smoothstep(.62,.85,k);
-    bend=.28+.55*dig-.1*th;twist=mix(-1.25,.15,smoothstep(.3,.5,k)-smoothstep(.72,.98,k));sL=.75+.35*th;sR=.45+.45*th;eL=.35;eR=.85-.4*th;hL=.35+.1*dig;hR=-.15;kL=.4+.35*dig;kR=.2+.3*dig;dy=-.03-.08*dig;}
-  if(act==4.){sL=.62+.22*sin(t*3.1*v+ph);sR=.62+.22*sin(t*3.7*v+ph+1.7);eL=.85;eR=.85+.3*sin(t*3.7*v+ph);bend=.2+.05*s1;nod=-.3;turn*=.4;}
-  if(act==7.){flat_=1.;float k=t*2.6*v+ph;sL=k;sR=k+3.14;eL=.2;eR=.2;hL=.25*sin(t*9.+ph);hR=-hL;nod=.5;
-    vec3 d=iB.xyz-iA.xyz;float q=fract(t/iB.w+iC.y);float back=step(.5,q);q=back>.5?2.-2.*q:q*2.;pos=mix(iA.xyz,iB.xyz,q);yaw=atan(d.x,d.z)+back*3.14159;}
-  if(act==8.){flat_=-1.;sL=.05;sR=.05;turn=.2*sin(ph*9.);nod=0.;}
+    bend=.19+.36*dig-.1*th;twist=mix(-1.25,.15,smoothstep(.3,.5,k)-smoothstep(.72,.98,k));sL=.75+.35*th;sR=.45+.45*th;eL=.35;eR=.85-.4*th;hL=.35+.1*dig;hR=-.15;kL=.4+.35*dig;kR=.2+.3*dig;dy=-.03-.08*dig;}
+  if(act==4.){
+    float focus=smoothstep(-.96,-.54,sin(t*1.05*v+ph));
+    float l=sin(t*2.7*v+ph),r=sin(t*3.4*v+ph+1.7);
+    sL=.41+.14*l*focus;sR=.53+.22*r*focus;eL=.82;eR=.93+.21*l*focus;
+    bend=.1+.13*focus+.036*s1;nod=-.24*focus;turn*=1.-.7*focus;twist+=.12*l*focus;out_=-.09;
+    if(grip==11.){
+      float k=fract(t*.72*v+iC.y);
+      float lift=(smoothstep(.07,.53,k)-smoothstep(.58,.8,k))*(.5+.5*focus);
+      sR=.19+.35*lift;eR=.27+1.06*lift;bend=.29-.22*lift;twist=.16-.31*lift;
+    }else if(grip==14.){
+      sR=.44+.17*r;eR=.39-.18*l;twist=.12*r;bend=.21+.08*l;
+    }
+  }
+  if(act==7.){
+    flat_=1.;float k=t*2.6*v+ph;
+    sL=k;sR=k+3.141593;eL=.5+.3*sin(k);eR=1.-eL;
+    hL=.19*sin(t*8.*v+ph);hR=-hL;kL=.16+hL*.65;kR=.16-hL*.65;
+    nod=.45;turn=.72*sin(k);twist=.21*sin(k);
+  }
+  if(act==8.){
+    flat_=-1.;sL=.035;sR=.07;eL=.16;eR=.16+.5*iC.w;
+    turn=.34*sin(ph*9.);nod=0.;twist=0.;bend=.012*breath;
+  }
   if(act==9.){float w=t*4.2+ph;yaw+=t*.8+ph;pos.xz+=.35*vec2(cos(t*.8+ph),sin(t*.8+ph));hL=.35*sin(w);hR=-hL;kL=.5*max(0.,sin(w));kR=.5*max(0.,-sin(w));sL=1.1;sR=1.1;eL=.5;eR=.5;dy=.05*abs(sin(w));out_=.35;}
   if(act==10.){sL=1.35;eL=.75;sR=.95+.12*sin(t*3.6*v+ph);eR=1.35+.4*sin(t*3.6*v+ph);twist=.08*s1;nod=-.12;turn=-.25;}
   if(act==11.){float k=sin(t*2.+ph);hL=1.3+.3*k;hR=hL;kL=1.1+.9*k;kR=kL;dy=-.66;bend=.35*k;sL=1.1+.3*k;sR=sL;eL=.6-.5*k;eR=eL;pos+=vec3(sin(yaw),0.,cos(yaw))*(-.18+.18*k);}
   if(act==12.){float k=liftY(t,iC.y,iB.w);pos=mix(iA.xyz,iB.xyz,k);float w=k*length(iB.xyz-iA.xyz)*6.;sL=2.1+.5*sin(w);sR=2.1-.5*sin(w);eL=.5;eR=.5;hL=.6-.5*sin(w);hR=.6+.5*sin(w);kL=1.1-.6*sin(w);kR=1.1+.6*sin(w);}
   if(act==13.){hL=1.35;hR=.2;kL=1.5;kR=1.75;dy=-.44;bend=.75;sL=.9;eL=.1;sR=1.1+.35*sin(t*5.*v+ph);eR=.25-.2*sin(t*5.*v+ph);nod=-.2;}
-  if(act==14.){float k=.5+.5*sin(t*.4+ph);sR=mix(.2,2.7,smoothstep(.3,.6,k));eR=.35+.35*sin(t*7.+ph)*smoothstep(.3,.6,k);sL=.1;}
-  if(act==16.){sL=1.5;sR=1.5;eL=1.35;eR=1.35;turn=.6*sin(t*.25+ph);twist=turn*.5;out_=.25;}
+  if(act==14.){
+    float k=fract(t*.16*v+iC.y),raise=smoothstep(.14,.28,k)-smoothstep(.72,.86,k);
+    sR+=2.43*raise;eR+=raise*(.37+.2*s1);
+    roll=.09*raise;turn+=.11*raise;
+    if(part==11.&&grip==0.){
+      float a=.48*sin(t*8.*v+ph)*raise;
+      vec2 elbow=vec2(fract(iMotion.w)>.1?.175:.215,1.14);
+      p.xy=rot2(p.xy-elbow,a)+elbow;n.xy=rot2(n.xy,a);
+    }
+  }
+  if(act==16.){
+    turn=.5*glance;twist=.38*turn;nod=.11+.12*s1;
+    float point=smoothstep(.52,.96,sin(t*.8*v+ph));
+    sR+=point*1.18;eR+=point*.49;
+  }
   if(act==18.){pos=mix(iA.xyz,iB.xyz,liftY(t,iC.y,iB.w));}
   if(act==23.){pos=mix(iA.xyz,iB.xyz,fract(t/iB.w+iC.y));sR=.75;eR=.5;}
   if(act==24.){hL=.55+.1*s1;hR=.35-.1*s1;kL=.8;kR=.6-.1*s1;sL=.9+.2*s1;sR=1.-.2*sin(t*.9+ph);eL=.7;eR=.8;out_=.22;pos+=.07*vec3(sin(t*.37+ph),1.3*sin(t*.51+ph*2.),sin(t*.29+ph));}
   if(act==20.){float k=sin(t*2.2*v+ph);bend=.35+.2*k;sL=.95+.3*k;sR=.85-.3*k;eL=.4;eR=.4;hL=.5;hR=-.3;kL=.5;kR=.25;dy=-.07;}
   if(act==21.){float w=t*1.1*v+ph;pos.xz+=vec2(sin(w)*1.6,cos(w*1.37)*1.1);yaw+=.7*sin(w*1.1);float h=pow(max(0.,sin(t*2.3+ph)),6.);sR=.6+1.7*h;eR=.7;hL=.4*sin(t*6.+ph);hR=-hL;kL=.4;kR=.4;bend=.2;dy=-.04+.05*h;}
-  // limbs
-  if(part==6.)joint(p,n,vec2(.48,0.),-kL); if(part==7.)joint(p,n,vec2(.48,0.),-kR);
-  if(part==4.||part==6.)joint(p,n,vec2(.93,0.),hL); if(part==5.||part==7.)joint(p,n,vec2(.93,0.),hR);
-  float hA=(hL+hR)*.5,kA=(kL+kR)*.5; if(mv||act==9.){hA=0.;kA=0.;if(part==9.)p.z+=.05*(hL)*(1.-p.y*2.);}
-  if(part==9.)joint(p,n,vec2(.48,0.),-kA); if(part==8.||part==9.)joint(p,n,vec2(.93,0.),hA);
-  bool al=part==2.||part==10.,ar=part==3.||part==11.;
-  if(part==10.)joint(p,n,vec2(1.14,0.),eL); if(part==11.)joint(p,n,vec2(1.14,0.),eR);
-  if(al||ar){float o=out_*(al?-1.:1.);p.x+=o*(1.42-p.y);joint(p,n,vec2(1.42,0.),al?sL:sR);}
-  if(part==1.){vec3 q=vec3(p.x,p.y-1.5,p.z);yawR(q,turn);yawR(n,turn);p=q+vec3(0.,1.5,0.);joint(p,n,vec2(1.5,0.),nod);}
-  if(part<4.||part==10.||part==11.||part==13.){joint(p,n,vec2(.93,0.),-bend);vec3 q=p;yawR(q,twist);yawR(n,twist);p=q;}
-  p.y+=dy;
+  // Match hand positions to objects authored in torso space. Targets are
+  // wrist centres. The elbow flexes before the shoulder rotates into place.
+  bool al=part==2.||part==10.,ar=part==3.||part==11.||part==17.;
+  vec3 target=vec3(0.);
+  if(grip==1.||grip==2.||grip==3.){
+    target=vec3(.196,1.083,.315);
+    if(grip==2.){
+      target=vec3(.134,1.11,.302);
+      nod=-.44+.035*s1;turn*=.23;
+    }
+    if(grip==3.){target=vec3(.172,1.091,.39);bend*=.13;roll*=.16;}
+    twist*=.5;
+  }else if(grip==4.){
+    float read=smoothstep(-.6,.25,sin(t*.9*v+ph));
+    if(ar)target=vec3(.097,1.18+.15*read,.295);
+    nod=mix(nod,-.39,read);turn=mix(turn,.17,read);
+  }else if(grip==5.||grip==15.){
+    sR=-.12+.115*sw;eR=.22;
+  }else if(grip==6.){
+    if(ar)target=vec3(.303,.903-dy,-.18);
+    twist*=.1;roll*=.2;bend=0.;
+  }else if(grip==7.||grip==8.){
+    if(ar||grip==7.)target=grip==7.?vec3(.2,1.798,.046):vec3(.286,1.59,.015);
+    turn*=.37;nod*=.26;twist*=.4;bend*=.22;
+  }else if(grip==9.||grip==10.){
+    float raise=grip==10.?1.:smoothstep(-.05,.58,sin(t*.93*v+ph));
+    if(part==13.)p.yz+=vec2(.367*raise,.052*raise);
+    target=grip==10.?vec3(.078,1.608,.186):vec3(.095,1.208+.367*raise,.177+.052*raise);
+    nod=mix(-.27,0.,raise);twist=.26*glance;turn=.045*glance;
+  }else if(grip==12.){
+    twist=.42*sin(t*2.7*v+ph);bend=.025;roll=0.;
+    target=al?vec3(-.105,1.26,.25):vec3(-.04,1.034,.353);
+  }else if(grip==13.){
+    target=al?vec3(-.173,1.15,.282):vec3(-.104,.997,.375);
+  }else if(grip==16.&&ar){
+    target=vec3(.207,1.095+.025*s1,.31);
+  }
+  if(grip==17.||grip==18.){
+    bool cello=grip==18.;
+    float beat=t*3.62*v+ph,stroke=sin(beat+.31*sin(beat*.5));
+    float stop=.029*sin(beat*.7)+.008*sin(beat*4.3);
+    vec3 travelBow=cello?${glVec(CELLO.bow)}*(.282+.142*stroke):${glVec(VIOLIN.bow)}*(.335+.121*stroke);
+    if(part==21.||part==22.){p+=travelBow;part=cello?14.:13.;}
+    vec3 bridge=cello?${glVec(CELLO.contact)}:${glVec(VIOLIN.contact)};
+    vec3 finger=cello?${glVec(CELLO.stop)}:${glVec(VIOLIN.stop)};
+    vec3 axis=cello?${glVec(CELLO.neck)}:${glVec(VIOLIN.neck)};
+    target=al?finger+axis*stop:bridge+travelBow;
+    turn=-.23+.065*s1;nod=-.19+.048*sin(beat*.5);
+    if(cello){
+      // Keep the endpin on the floor, open the knees around the lower bout,
+      // and bring the wrist targets back into the leaning player's frame.
+      twist=0.;roll=0.;bend=.216+.03*s1;
+      target.y-=dy;target.yz=rot2(target.yz-vec2(.93,0.),bend)+vec2(.93,0.);
+    }else{
+      twist=.105*s1;roll=.046*sin(beat*.5);bend=.029+.018*stroke;
+    }
+  }else if(grip==19.){
+    float expand=.035*sin(t*3.*v+ph);
+    target=vec3(.204+expand,1.15,.22);
+    if(part==23.){p.x+=expand*sign(p.x);part=13.;}
+    if(part==24.){p.x*=1.+expand/.17;part=13.;}
+    turn*=.36;nod=-.16+.06*s1;
+  }else if(grip==20.){
+    target=al?vec3(-.052,1.574,.426):vec3(.057,1.565,.348);
+    nod=.014;turn=0.;twist=.12*s1;
+  }else if(grip==21.||grip==22.){
+    float beat=t*v,play=sin(beat*(al?9.:13.)+ph);
+    if(grip==21.){
+      // A seated pianist faces a fixed instrument. iMotion.xyz contains
+      // the keyboard centre in the player's root frame instead of a stride.
+      target=iMotion.xyz+vec3((al?-1.:1.)*(.175+.079*sin(beat*1.35+ph+(al?0.:1.8))),.026-dy+.009*play,-.071);
+      bend=.107+.028*s1;twist=0.;roll=0.;
+      target.yz=rot2(target.yz-vec2(.93,0.),bend)+vec2(.93,0.);
+    }else{
+      target=vec3(.09,1.081+.008*play,.268);nod=-.31+.054*s1;turn*=.28;
+    }
+  }else if(act==19.&&grip==0.){
+    float beat=t*v,play=sin(beat*(al?9.:13.)+ph);
+    target=vec3(.155+.072*sin(beat*1.3+ph+(al?0.:1.8)),1.294+.022*play,.458);
+    twist=.046*glance;roll=.022*s1;
+  }
+  if(mv){
+    if((part>=4.&&part<=7.)||part==15.||part==16.)walkLeg(p,n,part,gait,moving,dy);
+    if(part==8.||part==9.){
+      float hem=clamp(1.-p.y/.93,0.,1.);
+      p.x+=.028*hem*sw;p.y-=dy*hem;
+      p.z+=.04*hem*sin(gait*6.2831853)*moving;
+    }
+  }else{
+    if(part==15.||part==16.)part-=9.;
+    if(part==6.)joint(p,n,vec2(.48,0.),-kL); if(part==7.)joint(p,n,vec2(.48,0.),-kR);
+    if(part==4.||part==6.)joint(p,n,vec2(.93,0.),hL); if(part==5.||part==7.)joint(p,n,vec2(.93,0.),hR);
+    float hA=(hL+hR)*.5,kA=(kL+kR)*.5;
+    if(act==9.){hA=0.;kA=0.;if(part==9.)p.z+=.05*hL*(1.-p.y*2.);}
+    if(part==9.)joint(p,n,vec2(.48,0.),-kA); if(part==8.||part==9.)joint(p,n,vec2(.93,0.),hA);
+  }
+  if(grip==18.&&part>=4.&&part<=7.){
+    float legs=clamp((.93-position.y)/.45,0.,1.);
+    p.x+=sign(position.x)*.209*legs;p.z-=.086*legs;
+  }
+  if(al||ar){
+    float shoulder=al?sL:sR,elbow=al?eL:eR,side=al?-1.:1.;
+    float spread=side*out_*.56;
+    if(target.y>0.){
+      vec2 reach=vec2(1.42-target.y,target.z);
+      elbow=2.*acos(clamp(length(reach)/.56,.31,1.));
+      shoulder=atan(reach.y,reach.x)-.5*elbow;
+      spread=(al&&grip!=21.?-abs(target.x):target.x)-side*(fract(iMotion.w)>.1?.175:.215);
+    }else if(ar&&(grip==5.||grip==15.))spread=.083;
+    if((grip==21.||grip==22.)&&(part==10.||part==11.)&&position.y<.89){
+      float hx=side*(fract(iMotion.w)>.1?.175:.215);
+      p.x-=hx;yawR(p,-side*1.57);yawR(n,-side*1.57);p.x+=hx;
+      float press=.5+.5*sin(t*12.*v+ph+position.z*134.);
+      p.z-=.011*press*(1.-smoothstep(.76,.828,position.y));
+      joint(p,n,vec2(.86,0.),1.586+(grip==21.?bend:0.)-shoulder-elbow);
+    }
+    if(part==17.){
+      joint(p,n,vec2(.86,0.),bend-shoulder-elbow+(grip==4.?.71:0.));
+      part=11.;p.x+=spread;
+    }else p.x+=spread*clamp((1.42-position.y)/.56,0.,1.);
+    if(part==10.||part==11.)joint(p,n,vec2(1.14,0.),elbow);
+    joint(p,n,vec2(1.42,0.),shoulder);
+  }
+  // Wings hinge at the back. Tails rotate about their base at the hips.
+  if(part==18.){
+    float wing=.47*sin(t*18.*v+ph)*sign(position.x);
+    vec2 root=vec2(0.,1.26);p.xy=rot2(p.xy-root,wing)+root;n.xy=rot2(n.xy,wing);part=13.;
+  }else if(part==19.){
+    float wag=.41*sin(t*3.25*v+ph);
+    p.z+=.12;yawR(p,wag);yawR(n,wag);p.z-=.12;part=13.;
+  }else if(part==20.){
+    float flap=.38*sin(t*3.55*v+ph)*sign(position.x);
+    p.z+=.26;yawR(p,flap);yawR(n,flap);p.z-=.26;part=13.;
+  }
+  if(part==12.){
+    float blink=act==8.?0.:smoothstep(.005,.033,abs(fract(t*.27*v+iC.y)-.5));
+    p.y=1.628+(p.y-1.628)*mix(.09,1.,blink);
+    p.x+=.0022*glance*blink;part=1.;
+  }
+  if(part==1.){
+    yawR(p,turn);yawR(n,turn);joint(p,n,vec2(1.5,0.),nod);
+  }
+  if(part<4.||part==10.||part==11.||part==13.){
+    p.y+=.0055*breath*smoothstep(.94,1.35,p.y);
+    joint(p,n,vec2(.93,0.),-bend);yawR(p,twist);yawR(n,twist);
+    p.xy=rot2(p.xy-vec2(0.,.93),roll)+vec2(0.,.93);n.xy=rot2(n.xy,roll);
+  }
+  if(part!=14.)p.y+=dy;
   if(flat_>.5){p=vec3(p.x,-p.z*1.,p.y-1.);n=vec3(n.x,-n.z,n.y);}      // swimming, face down
   if(flat_<-.5){p=vec3(p.x,p.z,-p.y+.9);n=vec3(n.x,n.z,-n.y);}        // lying on the back
   if(act==24.){float r=iC.w*6.2831853+.12*s1,c=cos(r),q=sin(r);vec2 w=vec2(p.x,p.y-.95);p.xy=vec2(w.x*c-w.y*q,w.x*q+w.y*c)+vec2(0.,.95);n.xy=vec2(n.x*c-n.y*q,n.x*q+n.y*c);}
@@ -740,21 +1199,39 @@ const matMan = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
   vNormal: `vec3 objectNormal=vec3(normal); vec3 pp=position; poseP(pp,objectNormal);
     { float s=floor(aP.y+.5); vColor=s<.5?iC0:s<1.5?iC1:s<2.5?iC2:s<3.5?iC3:s<4.5?color:iC4; }`,
   vBegin: 'vec3 transformed=pp;',
-  vPost: 'vMt=vec3(aM.x,aM.y,0.);vRp=position;vCl=vec3(aP.y,aM.z,iC.w);',
+  // Only bit zero of aM.z belongs to the outfit. The kit packs other data above it.
+  vPost: 'vMt=vec3(aM.x,aM.y,0.);vRp=position;vCl=vec3(aP.y,mod(aM.z,2.),iC.w);',
   fHead: `uniform float uPick;varying vec3 vRp;varying vec3 vCl;
     float hm(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
     float nm(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hm(i),hm(i+vec2(1.,0.)),f.x),mix(hm(i+vec2(0.,1.)),hm(i+vec2(1.,1.)),f.x),f.y);}`,
   // cloth: soft creases and a weave; some plain clothes are striped, checked or spotted
-  fColor: `{float fw=max(fwidth(vRp.y),fwidth(vRp.x)),k=clamp(1.-fw*55.,0.,1.),kp=clamp(1.-fw*30.,0.,1.);bool cloth=vCl.x<1.5;vec2 q=vec2(atan(vRp.x,vRp.z+.0001)*.16,vRp.y);
-    if(cloth&&kp>0.){float cr=nm(vec2(vRp.x*13.+vRp.z*9.,vRp.y*21.+vCl.z*40.));diffuseColor.rgb*=1.+(cr-.5)*.26*kp;if(k>0.)diffuseColor.rgb*=1.+.10*k*(sin(q.x*900.)*sin(q.y*900.));
-      if(vCl.y>.5){float s=vCl.z,sx=vRp.x*sign(vRp.z+.0001),w=fw*1.5;vec3 lt=mix(diffuseColor.rgb,vec3(.95,.93,.86),.75);float m=0.;
-        if(s<.16)m=smoothstep(.0065+w,.0065-w,abs(fract(q.y/.045)-.5)*.045);
-        else if(s<.28)m=.6*smoothstep(.002+w,.002-w,abs(fract(sx/.024)-.5)*.024);
-        else if(s<.40)m=.5*(step(.5,fract(sx/.05))+step(.5,fract(q.y/.05)));
-        else if(s<.50){vec2 g=vec2(sx,q.y)/.04;g.x+=.5*mod(floor(g.y),2.);m=smoothstep(.26,.18,length(fract(g)-.5));}
-        diffuseColor.rgb=mix(diffuseColor.rgb,lt,m*kp);}}
+  fColor: `{
+    vec3 fw3=fwidth(vRp);
+    float fw=max(max(fw3.y,fw3.x),fw3.z),kp=1.-smoothstep(.007,.033,fw);
+    if(vCl.x<1.5&&kp>0.){
+      float cr=nm(vec2(vRp.x*13.+vRp.z*9.,vRp.y*21.+vCl.z*40.));
+      diffuseColor.rgb*=1.+(cr-.5)*.24*kp;
+      if(fw<.005){
+        float along=vRp.x*480.+vRp.z*370.;
+        diffuseColor.rgb*=1.+.08*(1.-smoothstep(.001,.005,fw))*sin(along)*sin(vRp.y*550.);
+      }
+      if(vCl.y>.5){
+        float s=vCl.z,sx=vRp.x*sign(vRp.z+.0001),w=max(.0001,fw*.65),m=0.;
+        vec3 lt=diffuseColor.rgb*1.16+vec3(.135,.119,.10);
+        if(s<.16)m=1.-smoothstep(.0065-w,.0065+w,abs(fract(vRp.y/.045)-.5)*.045);
+        else if(s<.28)m=.7*(1.-smoothstep(.002-w,.002+w,abs(fract(sx/.024)-.5)*.024));
+        else if(s<.40){
+          vec2 crossLines=abs(fract(vec2(sx,vRp.y)/.05)-.5)*.05;
+          m=.1+.4*dot(smoothstep(.0125-w,.0125+w,crossLines),vec2(1.));
+        }else if(s<.50){
+          vec2 g=vec2(sx,vRp.y)/.04;g.x+=.5*mod(floor(g.y),2.);
+          m=1.-smoothstep(.21-w*25.,.21+w*25.,length(fract(g)-.5));
+        }
+        diffuseColor.rgb=mix(diffuseColor.rgb,lt,m*kp);
+      }
+    }
     if(vCl.x>4.5&&kp>0.)diffuseColor.rgb*=1.+(nm(vec2(vRp.x*160.,vRp.y*24.+vRp.z*24.))-.5)*.5*kp;
-    if(vCl.x>1.5&&vCl.x<2.5&&kp>0.&&vRp.y>1.45){float ch=smoothstep(.034,.0,length(vec2(abs(vRp.x)-.05,vRp.y-1.588)))*step(.03,vRp.z);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.08,.80,.76),ch*.6*kp);}}`, fEmit: 'totalEmissiveRadiance+=diffuseColor.rgb*.05;',
+    if(vCl.x>1.5&&vCl.x<2.5&&kp>0.&&vRp.y>1.45){float ch=(1.-smoothstep(.0,.034,length(vec2(abs(vRp.x)-.05,vRp.y-1.588))))*step(.03,vRp.z);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.08,.80,.76),ch*.6*kp);}}`, fEmit: 'totalEmissiveRadiance+=diffuseColor.rgb*.05;',
   uniforms: { uPick: { value: -1 } }
 });
 matMan.side = THREE.FrontSide;
@@ -798,13 +1275,65 @@ export function settle() {
   wait.length = 0;
 }
 
-// things carried in front with both hands; a quarter added to the pose number tells the shader to raise the arms
-const HOLD = new Set(['crate', 'clipboard', 'mop', 'tray', 'book', 'letter', 'towel', 'shell', 'paper', 'accordion', 'laptop', 'camera', 'broom', 'basket', 'rope', 'musket', 'quill', 'fan']);
+// The CPU and shader use the same normalized turn time. The body stops briefly
+// at either end, then accelerates to a constant walking speed. Keep each route's
+// original endpoints and period; ladders and lifts have their own timing.
+const turnTime = T => Math.min(.14, .56 / T);
+function travel(t, p) {
+  const phase = t / p.T + p.phase, leg = 1 - Math.abs(2 * (phase - Math.floor(phase)) - 1);
+  const h = turnTime(p.T), run = Math.max(0, Math.min(leg, 1 - leg) - h);
+  const d = (run < h ? .5 * run * run / h : run - .5 * h) / (1 - 3 * h);
+  return leg > .5 ? 1 - d : d;
+}
+
+// One grip per tool. Motion parameters are calculated once for each person
+// and shared by all three LODs, without consuming any scene randomness.
+const grips = {
+  basket: 1, crate: 1, towel: 1, shell: 1, musket: 1, fan: 1, rope: 1,
+  book: 2, paper: 2, letter: 2, clipboard: 2, quill: 2, laptop: 22,
+  tray: 3, mobile: 4, bag: 5, case: 5, lamp: 5, lantern: 5, suitcase: 6,
+  load: 7, jar: 8, camera: 9, glasses: 10, hammer: 11, mallet: 11, pick: 11,
+  broom: 12, mop: 12, shovel: 13, wrench: 14, brush: 14, saw: 14, trowel: 14,
+  cane: 15, spear: 15, trident: 15, flag: 15, halberd: 15, staff: 15, balloon: 15,
+  glass: 16, mug: 16, pan: 16, violin: 17, fiddle: 17, cello: 18, accordion: 19, trumpet: 20
+};
+// Furniture has already been instanced. Read the actual keyboard heights and
+// offsets so the same animation also fits scaled upright pianos on other decks.
+function keyboardCentres(scene) {
+  const keys = [], matrix = new THREE.Matrix4();
+  for (const mesh of scene.children) {
+    if (!mesh.isInstancedMesh || (mesh.name !== 'grand' && mesh.name !== 'piano')) continue;
+    const grand = mesh.name === 'grand';
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      keys.push(new THREE.Vector3(0, grand ? .88 : .74, grand ? .78 : .32).applyMatrix4(matrix));
+    }
+  }
+  return keys;
+}
+function motionParams(p, out, keyboards = []) {
+  const narrow = p.body === 'woman' || p.body === 'dress' ? .25 : 0;
+  if (p.act === ACT.play && !p.tool) for (const key of keyboards) {
+    const x = key.x - p.x, z = key.z - p.z, c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+    const depth = (x * s + z * c) / p.scale, side = (x * c - z * s) / p.scale, height = (key.y - p.y) / p.scale;
+    if (depth > .27 && depth < .75 && Math.abs(side) < .33 && height > .5 && height < 1.07) {
+      out.push(side, height, depth, 21 + narrow);
+      return;
+    }
+  }
+  const h = turnTime(p.T), length = Math.hypot(p.to[0] - p.x, p.to[2] - p.z) / p.scale;
+  const speed = 2 * length / (p.T * (1 - 3 * h));
+  const stride = Math.min(1.33, .6 + .51 * speed);
+  out.push(h, stride, Math.min(length / stride, .72 * p.T * (1 - 3 * h)), (grips[p.tool] || 0) + narrow);
+}
 const geos = {}, p0 = l => l[0];
 export function buildPeople(scene) {
-  const B2 = new Map();
+  const B2 = new Map(), keyboards = keyboardCentres(scene);
   for (const p of people) {
-    const cx = (p.x + p.to[0]) / 2, cy = (p.y + p.to[1]) / 2, k = `${p.body}|${p.hat}|${p.extra}|${p.tool}|${Math.floor((cx + 1000) / M.crowd[0])},${Math.floor((cy + 1000) / M.crowd[1])}${Math.min(p.z, p.to[2]) > M.cut.def + 1.2 ? 'F' : ''}`;
+    // Isolate keyboard players from the larger crowd with the same outfit,
+    // so the nearby hands can resolve to fingers when the piano is in view.
+    const pianist = p.act === ACT.play && !p.tool;
+    const cx = (p.x + p.to[0]) / 2, cy = (p.y + p.to[1]) / 2, k = `${p.body}|${p.hat}|${p.extra}|${p.tool}|${Math.floor((cx + 1000) / M.crowd[0])},${Math.floor((cy + 1000) / M.crowd[1])}${Math.min(p.z, p.to[2]) > M.cut.def + 1.2 ? 'F' : ''}${pianist ? 'K' : ''}`;
     if (!B2.has(k)) B2.set(k, []);
     B2.get(k).push(p);
   }
@@ -815,14 +1344,15 @@ export function buildPeople(scene) {
     const g = new THREE.InstancedBufferGeometry();
     for (const a of ['position', 'normal', 'color', 'aM', 'aP']) g.setAttribute(a, src.attributes[a]);
     g.setIndex(src.index); g.instanceCount = list.length;
-    const A = [], Bb = [], Cc = [], K = [[], [], [], [], []], box = new THREE.Box3();
+    const A = [], Bb = [], Cc = [], motion = [], K = [[], [], [], [], []], box = new THREE.Box3();
     for (const p of list) {
-      A.push(p.x, p.y, p.z, p.yaw); Bb.push(...p.to, p.T); Cc.push(p.act + (HOLD.has(p.tool) ? .25 : 0), p.phase, p.scale, p.seed);
+      A.push(p.x, p.y, p.z, p.yaw); Bb.push(...p.to, p.T); Cc.push(p.act, p.phase, p.scale, p.seed);
+      motionParams(p, motion, keyboards);
       p.c.forEach((c, i) => { col.set(c); K[i].push(col.r, col.g, col.b); });
       box.expandByPoint(new THREE.Vector3(p.x, p.y, p.z)); box.expandByPoint(new THREE.Vector3(...p.to));
     }
     const at = (n, a, s) => g.setAttribute(n, new THREE.InstancedBufferAttribute(new Float32Array(a), s));
-    at('iA', A, 4); at('iB', Bb, 4); at('iC', Cc, 4); K.forEach((a, i) => at('iC' + i, a, 3));
+    at('iA', A, 4); at('iB', Bb, 4); at('iC', Cc, 4); at('iMotion', motion, 4); K.forEach((a, i) => at('iC' + i, a, 3));
     g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 6;
     const m = new THREE.Mesh(g, matMan); m.receiveShadow = true;
     // a far-off stand-in sharing the same per-person data
@@ -839,13 +1369,23 @@ export function buildPeople(scene) {
 // where someone is right now, mirroring the shader, for picking and following
 export function posOf(p, t, out = new THREE.Vector3()) {
   let k = 0;
-  if ([ACT.walk, ACT.carry, ACT.push, ACT.swim].includes(p.act)) {
-    k = (t / p.T + p.phase) % 1; k = k > .5 ? 2 - 2 * k : k * 2;
-    if (p.act !== ACT.swim) k = Math.min(1, Math.max(0, k * 1.12 - .06));
-  } else if (p.act === ACT.lift || p.act === ACT.climb) k = liftK(t, p.phase, p.T); else if (p.act === ACT.esc) k = (t / p.T + p.phase) % 1;
+  if (p.act === ACT.walk || p.act === ACT.carry || p.act === ACT.push || p.act === ACT.swim) k = travel(t, p);
+  else if (p.act === ACT.lift || p.act === ACT.climb) k = liftK(t, p.phase, p.T);
+  else if (p.act === ACT.esc) { k = t / p.T + p.phase; k -= Math.floor(k); }
   out.set(p.x + (p.to[0] - p.x) * k, p.y + (p.to[1] - p.y) * k, p.z + (p.to[2] - p.z) * k);
-  if (p.act === ACT.racket) { const w = t * 1.1 * (.85 + .3 * p.seed) + p.phase * 6.2831853; out.x += Math.sin(w) * 1.6; out.z += Math.cos(w * 1.37) * 1.1; }
+  const ph = p.phase * 6.2831853;
+  if (p.act === ACT.dance) {
+    const w = t * .8 + ph;
+    out.x += .35 * Math.cos(w); out.z += .35 * Math.sin(w);
+  } else if (p.act === ACT.row) {
+    const z = -.18 + .18 * Math.sin(t * 2 + ph);
+    out.x += z * Math.sin(p.yaw); out.z += z * Math.cos(p.yaw);
+  } else if (p.act === ACT.float) {
+    out.x += .07 * Math.sin(t * .37 + ph);
+    out.y += .091 * Math.sin(t * .51 + ph * 2);
+    out.z += .07 * Math.sin(t * .29 + ph);
+  } else if (p.act === ACT.racket) { const w = t * 1.1 * (.85 + .3 * p.seed) + ph; out.x += Math.sin(w) * 1.6; out.z += Math.cos(w * 1.37) * 1.1; }
   return out;
 }
-export function liftK(t, ph, T) { let k = (t / T + ph) % 1; k = k < .5 ? k * 2 : 2 - 2 * k; k = Math.min(1, Math.max(0, k * 1.5 - .25)); return k * k * (3 - 2 * k); }
+export function liftK(t, ph, T) { let k = t / T + ph; k -= Math.floor(k); k = k < .5 ? k * 2 : 2 - 2 * k; k = Math.min(1, Math.max(0, k * 1.5 - .25)); return k * k * (3 - 2 * k); }
 export { hb, sheer, U };

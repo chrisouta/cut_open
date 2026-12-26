@@ -6,9 +6,15 @@
 <meta name="claude:search" content="Interactive 3D cutaway models full of tiny people: Titanic, treasure ship, HMS Victory, Yamato, Iowa, aircraft carrier, submarine, cruise ship, river steamer, pyramid, Colosseum, castle, cathedral, Mont-Saint-Michel, Himeji, Empire State Building, opera, Kowloon, tube, railway terminal, airport, stadium, museum, aquarium, hospital, ICE train, jumbo jet, airship, Saturn V, space station, moon base, Hoover Dam, oil platform, nuclear plant, mine, collider, Santa's workshop, volcano lair, starship, sea-floor town, haunted hotel, ski mountain, tulou village, underground city, container port, canal locks, car factory, chocolate factory, theme park, shipyard, night express, skyscraper under construction, endless library, film studio, pirate cove, Antarctic station, Mars colony, ant colony, tree village, lighthouse, circus, zoo, bank heist, brewery, steelworks, Roman baths, Viking harbour, Maya city, Japanese bath-house, clock tower, magic school, dragon mountain, robot factory, beehive, human body, department store, grand hotel, school, farm, newspaper, fire station, data centre, lighthouse of Alexandria, emperor’s palace, Great Wall, rock city, fish market, iron tower of Paris, suspension bridge, undersea tunnel, space elevator, observatory, cloud castle, time-travel agency, dream factory, weather factory, mechanical whale, icebreaker, walking house, recycling works">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600&family=League+Gothic&display=swap">
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Condensed:wght@600&family=League+Gothic&display=swap">
 <link rel="stylesheet" href="css/style.css">
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="importmap">
+{"imports":{
+  "three":"./js/vendor/three/three.module.min.js",
+  "three/addons/controls/OrbitControls.js":"./js/vendor/three/OrbitControls.js",
+  "three/addons/environments/RoomEnvironment.js":"./js/vendor/three/RoomEnvironment.js"
+}}
+</script>
 </head>
 <body>
 <canvas id="view" aria-label="3D cutaway model"></canvas>
@@ -42,6 +48,7 @@
 <section id="find" data-t="aria-label" aria-label="Find a place or person">
   <label for="q" id="ql" data-t="text" class="sr">Find a place or a person</label>
   <input id="q" data-t="placeholder" type="search" placeholder="Find a place or a person" autocomplete="off">
+  <div id="findTabs"><button id="byPlace" type="button" aria-pressed="true" data-t="text">Places</button><button id="byAction" type="button" aria-pressed="false" data-t="text">People in motion</button></div>
   <div id="list"></div>
 </section>
 
@@ -60,10 +67,10 @@
 
 <footer id="bar">
   <div id="cutbox"><label for="cut" id="cutl">Cut through the hull</label><div><span id="cut0" data-t="text">Closed</span><input id="cut" type="range" min="0" max="27" step="0.1" value="12.6"><span id="cutr">Port side</span></div></div>
-  <div id="btns"><button id="places" data-t="text" aria-expanded="false" aria-controls="find">Places</button><button id="night" data-t="text" aria-pressed="false">Night</button><button id="pause" data-t="text" aria-pressed="false">Pause</button><button id="tour">Take the tour</button></div>
+  <div id="btns"><button id="places" data-t="text" aria-expanded="false" aria-controls="find">Places</button><button id="night" data-t="text" aria-pressed="false">Night</button><button id="pause" type="button" aria-pressed="false">Pause</button><button id="speed" type="button">1×</button><button id="tour">Take the tour</button></div>
 </footer>
 
 <div id="load"><div><h2 id="loadh">Cutaway models</h2><p id="loadt">Fetching the drawings</p><progress id="loadp" max="100" value="3"></progress><button id="loadb" data-t="text" type="button" hidden>See the pictures and films instead</button></div></div>
-<script type="module" src="js/app.js"></script>
+<script type="module" src="js/boot.js"></script>
 </body>
 </html>

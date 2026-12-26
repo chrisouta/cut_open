@@ -45,6 +45,13 @@ def('boiler1', b => boiler(b, 3.7, false), { cull: false, big: 1 });
 
 
 const spin = [], rods = [];
+let rudder;
+const engineX = (BULK.K + BULK.L) / 2 + .2;
+const throws = [[6.9,0],[2.3,PI*.5],[-2.3,PI*1.5],[-6.9,PI]];
+const turbineRatio = -2.4;
+const shaftSpeed = z => z===0 ? turbineRatio : Math.sign(z);
+// The second cylinder changes sides on the mirrored engine.
+const eccentricX = (x,side) => x-side*(.5+(Math.abs(x)>5 ? 1.42 : x*side<0 ? .95 : 1.2));
 export const starboard = [];          // the starboard engine and shaft, hidden until the cut is wide enough to show them whole
 
 function engineStatic(b) {
@@ -63,7 +70,15 @@ function engineStatic(b) {
     b.cyl(r + .14, r + .14, .2, x, 9.65, 0, '#59625f', { seg: 24 }); b.sph(r * .9, x, 9.8, 0, '#69726f', { half: 1, sy: .28, seg: 18 });
     for (let i = 0; i < 16; i++) { const a = i * PI / 8; b.cyl(.05, .05, .14, x + Math.cos(a) * (r + .05), 9.84, Math.sin(a) * (r + .05), POL, { ...M, seg: 5 }); }
     b.cyl(.42, .42, 2.5, x + r + .5, 6.9, .2, '#41605a', { seg: 12 }); b.cyl(.46, .46, .1, x + r + .5, 9.4, .2, C.brass, { ...M, seg: 12 });
-    b.cyl(.05, .05, 3.4, x + r + .5, 3.5, .2, POL, M);
+    b.cyl(.17,.17,.22,x+r+.5,6.7,.2,C.brass,{...M,seg:9});
+    // A pressure gauge on each steam chest.
+    for(const z of [-1,1]){
+      const h=8.66, d=r+.085;
+      b.rod(.31,.18,x,h,z*d,'z',C.brass,{...M,seg:16});
+      b.rod(.255,.02,x,h,z*(d+.1),'z','#efe2c4',{seg:16});
+      const a=x*.36;
+      b.bar([x,h,z*(d+.12)],[x+.19*Math.sin(a),h+.19*Math.cos(a),z*(d+.12)],.022,'#941e21',{seg:5});
+    }
   }
   b.rod(.42, 6.2, 4.6, 10.3, -.9, 'x', '#d8d3c4', { seg: 12 }); b.rod(.55, 5.2, 0, 10.15, .9, 'x', '#d8d3c4', { seg: 12 }); b.rod(.5, 5, -4.7, 10.3, -.7, 'x', '#d8d3c4', { seg: 12 });
   // reversing gear & control stand
@@ -72,10 +87,11 @@ function engineStatic(b) {
     for (const s of [-1, 1]) { b.box(19, .05, .9, 0, y, s * 2.3, '#5d6466', m5); for (const h of [.5, 1]) b.rod(.02, 19, 0, y + h, s * 2.7, 'x', C.brass, M); for (let i = 0; i <= 10; i++) b.cyl(.02, .02, 1, -9.4 + i * 1.88, y, s * 2.7, C.brass, { ...M, seg: 4 }); }
   }
 }
-function crankshaft(b) {
+function crankshaft(b,side) {
   b.rod(.34, 19.4, 0, 0, 0, 'x', POL, { ...M, seg: 14 });
-  [[6.9, 0], [2.3, PI * .5], [-2.3, PI * 1.5], [-6.9, PI]].forEach(([x, a]) => {
+  throws.forEach(([x, a]) => {
     const y = Math.cos(a), z = Math.sin(a);
+    b.rod(.38,.23,eccentricX(x,side),-.24*z,.24*y,'x',C.brass,{...M,seg:14});
     for (const s of [-.5, .5]) b.box(.32, 1.9, .85, x + s, .45 * y - .95, .45 * z, '#8d969a', { rx: a, metal: .8 });
     b.rod(.3, 1.0, x, y * .95, z * .95, 'x', POL, { ...M, seg: 12 });
   });
@@ -83,24 +99,36 @@ function crankshaft(b) {
 }
 
 export function engineRoom(scene) {
-  const X = (BULK.K + BULK.L) / 2 + .2;
+  const X = engineX;
   for (const s of [-1, 1]) {
     const e = one(scene, engineStatic); e.position.set(X, Y.tank, s * 5.6); if (s > 0) e.rotation.y = PI;
-    const cs = one(scene, crankshaft); cs.position.set(X, Y.tank + 1.9, s * 5.6); spin.push([cs, 1 * s, s > 0 ? .8 : 0]); if (s > 0) starboard.push(e, cs);
-    [[6.9, 0], [2.3, PI * .5], [-2.3, PI * 1.5], [-6.9, PI]].forEach(([x, a]) => {
+    const cs = one(scene, b => crankshaft(b,s)); cs.position.set(X, Y.tank + 1.9, s * 5.6); spin.push([cs, 1 * s, s > 0 ? .8 : 0]); if (s > 0) starboard.push(e, cs);
+    throws.forEach(([x, a]) => {
       const rod = one(scene, b => { b.cyl(.13, .17, 3.3, 0, 0, 0, POL, { ...M, seg: 8 }); b.box(.62, .7, .75, 0, -.35, 0, '#aab2b5', M); b.box(.5, .4, .5, 0, 3.15, 0, '#aab2b5', M); });
       const pis = one(scene, b => { b.box(.7, .5, 1.3, 0, -.2, 0, '#8d969a', M); b.cyl(.12, .12, 3.0, 0, .2, 0, POL, { ...M, seg: 8 }); });
-      if (s > 0) starboard.push(rod, pis); rods.push({ rod, pis, x: X + x, z: s * 5.6, a, s, ph: s > 0 ? .8 : 0 });
+      // Quarter-turn lead on the valve gear, driven by the eccentric.
+      const valve=one(scene,b=>{
+        b.rod(.404,.12,0,0,0,'x','#6a7479',{...M,seg:14});
+        b.rod(.09,3.55,0,1.77,0,'y',POL,{...M,seg:7});
+        b.cyl(.15,.15,.28,0,3.4,0,C.brass,{...M,seg:9});
+        b.cyl(.062,.062,2.2,0,3.64,0,POL,{...M,seg:7});
+      });
+      if (s > 0) starboard.push(rod,pis,valve);
+      rods.push({ rod, pis, valve, vx:X+eccentricX(x,s), x: X + x, z: s * 5.6, a, s, ph: s > 0 ? .8 : 0 });
     });
   }
 }
 export function updateMachinery(t) {
   const w = t * 3.3, cy = Y.tank + 1.9;
   for (const [m, k, ph] of spin) m.rotation.x = w * k + (ph || 0);
+  if (rudder) rudder.rotation.y=.126*Math.sin(t*.21)+.039*Math.sin(t*.46);
   for (const r of rods) {
     const a = r.a + w * r.s + r.ph, py = Math.cos(a) * .95, pz = Math.sin(a) * .95, top = py + Math.sqrt(3.35 * 3.35 - pz * pz);
     r.rod.position.set(r.x, cy + py, r.z + pz); r.rod.rotation.x = -Math.asin(pz / 3.35);
     r.pis.position.set(r.x, cy + top, r.z);
+    const dz=.24*Math.cos(a);
+    r.valve.position.set(r.vx,cy-.24*Math.sin(a),r.z+dz);
+    r.valve.rotation.x=Math.atan2(-r.s*.2-dz,5.25+.24*Math.sin(a));
   }
 }
 
@@ -115,28 +143,36 @@ function blade(b, R, wid, a0, pitch, col) {
 export function shafts(scene) {
   const y = Y.tank + 1.9;
   const mk = (x0, x1, z, r) => { const m = one(scene, b => { const L = x1 - x0; b.rod(r, L, 0, 0, 0, 'x', POL, { ...M, seg: 12 }); for (let i = 0; i <= L / 6; i++) { const x = -L / 2 + i * 6; b.rod(r + .22, .3, x, 0, 0, 'x', '#8d969a', { ...M, seg: 12 }); for (let k = 0; k < 6; k++) { const a = k * PI / 3; b.box(.42, .09, .09, x, Math.cos(a) * (r + .12) - .045, Math.sin(a) * (r + .12), '#3c4346'); } } });
-    m.position.set((x0 + x1) / 2, y, z); spin.push([m, z > 0 ? 1 : -1, 0]); if (z > 1) starboard.push(m); };
-  mk(-117, BULK.L + .4, -5.6, .3); mk(-117, BULK.L + .4, 5.6, .3); mk(-119.5, -59, 0, .26);
+    m.position.set((x0 + x1) / 2, y, z); spin.push([m, shaftSpeed(z), z > 0 ? .8 : 0]); if (z > 1) starboard.push(m); };
+  for (const z of [-5.6, 5.6]) mk(-117, engineX - 9.6, z, .3);
+  mk(-119.5, -57, 0, .26);
   for (let x = -49; x > -112; x -= 6.3) for (const z of [-5.6, 5.6]) if (hb(x, y) > 6) put('bearing', x, y, z);
   for (let x = -64; x > -117; x -= 6.3) put('bearing', x, y, 0);
   // screws
   for (const [x, z, R, n, wd] of [[-117, -5.6, 3.55, 3, 2.0], [-117, 5.6, 3.55, 3, 2.0], [-119.8, 0, 2.55, 4, 1.35]]) {
     const p = one(scene, b => { b.rod(.55, 1.4, 0, 0, 0, 'x', '#b98a45', { ...M, seg: 14 }); b.sph(.52, -.7, 0, 0, '#b98a45', M); for (let i = 0; i < n; i++) blade(b, R, wd, i * PI * 2 / n, z > 0 ? -1 : 1, '#c39548'); });
-    p.position.set(x, y, z); spin.push([p, z > 0 ? 1 : -1, 0]);
+    p.position.set(x, y, z); spin.push([p, shaftSpeed(z), z > 0 ? .8 : 0]);
   }
   // bossings that carry the wing shafts out of the hull
   for (const s of [-1, 1]) one(scene, b => { b.cyl(.55, 1.35, 20, 0, 0, 0, '#6e2620', { rz: PI / 2, mid: 1, seg: 18 }); b.sph(1.35, 10, 0, 0, '#6e2620', { sx: 7, seg: 18 }); b.box(16, .5, 4.4, 4, -.25, -s * 2.4, '#6e2620'); }).position.set(-105.5, y, s * 5.6);
   // rudder and sternpost
   one(scene, b => { b.box(1.0, 11, .7, -121.6, .3, 0, '#6e2620'); b.box(7, .7, .7, -118.5, 0, 0, '#6e2620');
+    for(let i=0;i<6;i++) b.cyl(.36,.36,.28,-122.22,1.4+i*1.8,0,'#4a1a16',{seg:9});
+    b.cyl(.3,.3,8.5,-122.3,11.2,0,C.steel,{...M,seg:10});
+  });
+  rudder = one(scene, b => {
     const s = new THREE.Shape(); s.moveTo(0, .7); s.lineTo(-3.4, .8); s.quadraticCurveTo(-5.0, 2.2, -5.0, 5.0); s.quadraticCurveTo(-4.8, 8.6, -2.6, 10.6); s.lineTo(-1.2, 11.9); s.lineTo(0, 11.9); s.closePath();
-    const g = new THREE.ExtrudeGeometry(s, { depth: .46, bevelEnabled: false, curveSegments: 10 }); g.deleteAttribute('uv'); b.add(g, '#7a2c24', -122.3, 0, -.23); for (let i = 0; i < 5; i++) b.box(4.2 - Math.abs(i - 2) * .3, .16, .56, -124.4 + Math.abs(i - 2) * .12, 2.0 + i * 1.8, 0, '#5f211b'); for (let i = 0; i < 6; i++) b.rod(.36, .3, -122.2, 1.4 + i * 1.8, 0, 'z', '#4a1a16', { seg: 8 }); b.cyl(.3, .3, 8.5, -122.3, 11.2, 0, C.steel, { ...M, seg: 10 }); });
+    const g = new THREE.ExtrudeGeometry(s, { depth: .46, bevelEnabled: false, curveSegments: 10 }); g.deleteAttribute('uv'); b.add(g, '#7a2c24', 0, 0, -.23); for (let i = 0; i < 5; i++) b.box(4.2 - Math.abs(i - 2) * .3, .16, .56, -2.1 + Math.abs(i - 2) * .12, 2.0 + i * 1.8, 0, '#5f211b');
+    b.cyl(.21,.21,10.8,0,.8,0,'#50201c',{seg:10});
+  });
+  rudder.position.x=-122.3;
 }
 
 export function turbine(scene) {
   const y = Y.tank + 1.9, x = -53.4;
   const rot = one(scene, b => { b.rod(1.0, 7.4, 0, 0, 0, 'x', '#9aa3a6', { ...M, seg: 20 });
     for (let i = 0; i < 17; i++) { const u = Math.abs(i - 8) / 8, r = 1.25 + u * .62, X = -3.5 + i * .44; b.rod(r - .12, .1, X, 0, 0, 'x', '#6d777b', { ...M, seg: 20 }); for (let k = 0; k < 22; k++) { const a = k * PI / 11; b.box(.16, .34, .05, X, Math.cos(a) * r - .17, Math.sin(a) * r, '#d3b06a', { ...M, rx: a, ry: 0 }); } } });
-  rot.position.set(x, y, 0); spin.push([rot, -2.4, 0]);
+  rot.position.set(x, y, 0); spin.push([rot, turbineRatio, 0]);
   one(scene, b => { // casing, with a quarter lifted off so the blading shows
     const g = (r1, r2, h, th) => new THREE.CylinderGeometry(r1, r2, h, 30, 1, true, PI * .62, th);
     for (const s of [-1, 1]) { // CylinderGeometry axis y -> x
@@ -175,4 +211,4 @@ export function boilerRooms(scene) {
   return list;
 }
 export { duct, spin };
-export function resetMachinery() { spin.length = rods.length = starboard.length = 0; }
+export function resetMachinery() { rudder=null; spin.length = rods.length = starboard.length = 0; }
