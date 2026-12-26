@@ -764,10 +764,11 @@ export const people = [];
 export const count = {};
 const kidScale = () => rr(.58, .78);
 
+const BEAST = new Set(['ant', 'bee', 'bot', 'bear', 'fox', 'cat', 'frog', 'owl', 'drake', 'cell']);
 export function person(role, x, y, z, o = {}) {
   const R = ROLE[role]; if (!R) throw new Error('no role ' + role);
   const act = ACT[o.act || 'idle'];
-  const kid = R[2] === 'kid', girl = kid && rnd() < .5;
+  const beast = BEAST.has(R[3][0]), kid = R[2] === 'kid', girl = kid && rnd() < .5 && !beast;
   const p = {
     role, x, y, z, yaw: o.yaw ?? rr(-3.1, 3.1), act, phase: o.phase ?? rnd(), seed: o.seed ?? rnd(),
     to: o.to || [x, y, z], T: o.T || 1, scale: (kid ? kidScale() : rr(.95, 1.05)) * (o.scale || 1),
@@ -779,7 +780,7 @@ export function person(role, x, y, z, o = {}) {
     const L = Math.hypot(p.to[0] - x, p.to[2] - z);
     p.T = o.T || Math.max(3, 2 * L / ((act === ACT.swim ? .7 : .85) * rr(.8, 1.25)));
   }
-  if (act === ACT.sleep) p.hat = R[2] === 'woman' ? 'bun' : 'none';
+  if (act === ACT.sleep && !beast) p.hat = R[2] === 'woman' ? 'bun' : 'none';
   p.c = [pick(R[5]), pick(R[6] || R[5]), pick(R[8] || SKIN), pick(R[7]), pick(R[9] || HAIR)];
   if (o.coat) p.c[0] = o.coat;
   if (role === 'swimmer') p.c[1] = p.c[2];
