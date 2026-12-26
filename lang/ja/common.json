@@ -293,7 +293,7 @@
 "Street":"通り",
 "Control room":"制御室",
 "Engine room":"機関室",
-"Bridge":"ブリッジ",
+"Bridge":"つり橋",
 "Navy diver":"潜水士",
 "Radio room":"無線室",
 "Pouring the concrete":"コンクリートを流し込んでいます",
@@ -503,4 +503,11 @@
 "Rock city in the desert":"砂漠の岩の都",
 "Rock city":"岩の都",
 "Fish market by the harbour":"港の魚市場",
-"Fish market":"魚市場"}
+"Fish market":"魚市場",
+"Iron tower of Paris":"パリの鉄の塔",
+"Iron tower":"鉄の塔",
+"Suspension bridge":"つり橋",
+"Undersea tunnel":"海底トンネル",
+"Sea tunnel":"海底トンネル",
+"Space elevator":"宇宙エレベーター",
+"Observatory":"天文台"}
