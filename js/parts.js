@@ -7,7 +7,7 @@ import { moving } from './navy.js';
 import { ROLE } from './people.js';
 import { room, cave, LOOK } from './digger.js';
 import { F, W, L } from './plan.js';
-import { STONE } from './solid.js';
+import { STONE, water } from './solid.js';
 import { mesh } from './shape.js';
 const PI = Math.PI, H = PI / 2, ME = { metal: .7 }, DK = '#23272c';
 const MED = ['#e3b390', '#d49f7c', '#c98f6c', '#dba987', '#b57a55', '#8a5a3e'], MEH = ['#2b1d14', '#1b1613', '#4a3018', '#8a5a2a', '#777069'];
@@ -119,3 +119,10 @@ export function scenery(b, x0, x1, y0, y1, z, kind = 'alps', sd = 1) {
 }
 // a big pair of doors with a frame, steps and a lamp each side, on the wall at z
 export function portal(b, x, y, z, w, h, o = {}) { const c = o.col || '#7a4a28', f = o.frame || '#e6dcc4'; b.box(w + .9, h + .5, .3, x, y, z, f); b.box(w + 1.5, .4, .7, x, y + h + .5, z + .1, f); for (const e of [-1, 1]) { b.box(w / 2 - .06, h, .2, x + e * w / 4, y, z + .16, c); b.box(w / 2 - .6, h * .36, .1, x + e * w / 4, y + h * .54, z + .26, o.panel || c, {}); b.box(w / 2 - .6, h * .34, .1, x + e * w / 4, y + h * .1, z + .26, o.panel || c); b.sph(.1, x + e * .28, y + h * .46, z + .36, '#d8a84a', ME); b.cyl(.2, .14, .5, x + e * (w / 2 + 1.1), y + h * .62, z + .4, '#ffe0a0', { glow: 1.4, seg: 8 }); } if (o.sign) b.box(w + 1, .8, .2, x, y + h + 1.1, z + .2, o.sign); }
+// the sea with a hole in the shape of a ship's waterline: half breadth hb(x) from x0 to x1 round the centre line z = cz. No walls round the hole, so under the ship one looks straight through the water
+export function sea0(a, o) {
+  const { x0, x1, hb, cz = 0, y0, y1 = 0 } = o, X = a.X - .2, zf = a.ZF - .2, zb = a.ZB + .3, sh = new THREE.Shape([[-X, zf], [X, zf], [X, zb], [-X, zb]].map(([x, z]) => new THREE.Vector2(x, -z))), hp = []; for (let i = 0; i <= 60; i++) { const x = lerp(x0, x1, i / 60); hp.push([x, Math.max(.02, hb(x))]); }
+  sh.holes.push(new THREE.Path([...hp.map(([x, z]) => new THREE.Vector2(x, -(cz + z))), ...hp.reverse().map(([x, z]) => new THREE.Vector2(x, -(cz - z)))])); const e = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false }); e.rotateX(-H); e.translate(0, y0, 0); const s = e.index ? e.toNonIndexed() : e, Q = s.attributes.position, N = s.attributes.normal, P = [], M = [];
+  for (let i = 0; i < Q.count; i += 3) { let rim = 0; for (let k = 0; k < 3; k++) if (Math.abs(Math.abs(Q.getX(i + k)) - X) < .01 || Math.abs(Q.getZ(i + k) - zf) < .01 || Math.abs(Q.getZ(i + k) - zb) < .01) rim++; if ((Math.abs(N.getY(i)) < .5 && rim < 3) || N.getY(i) < -.5) continue; for (let k = 0; k < 3; k++) { P.push(Q.getX(i + k), Q.getY(i + k), Q.getZ(i + k)); M.push(N.getX(i + k), N.getY(i + k), N.getZ(i + k)); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(M, 3)); g.setAttribute('aR', new THREE.BufferAttribute(new Float32Array(P.length / 3), 1)); const w = water(a.s, -X, y0, zb, X, y1, zf, o.top, o.deep); w.geometry = g; return w;
+}
