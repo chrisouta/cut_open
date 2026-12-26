@@ -98,3 +98,24 @@ let mN = 0; export function mass(a, pts, skin, z0, z1, ca = [.62, .59, .53], cb 
   const sh = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))); for (const q of o.holes || []) sh.holes.push(new THREE.Path(q.map(p => new THREE.Vector2(p[0], p[1])))); const g = new THREE.ExtrudeGeometry(sh, { depth: z1 - z0, bevelEnabled: false, curveSegments: 8 }); g.translate(0, 0, z0); g.deleteAttribute('uv');
   const v = c => c.map(x => (x * .8).toFixed(3)).join(','), m = patch(new THREE.MeshStandardMaterial({ roughness: .95 }), { hull: 1, id: 'mass' + mN++, capColor: v(ca), fColor: (o.col || STONE(ca, cb, w, h)).replace(/vF\.x(?![yz])/g, '(vF.x+vF.z)') }); const q = mesh(g, m, a.s); q.frustumCulled = false; if (skin) a.G.sheet(a.s, pts, a.skins[skin] || a.soil, z0, z1); return q;
 }
+// painted scenery on a wall: bands of sky from low to high, a sun or moon, then ridges one in front of the other
+const SCN = {
+  desert: [['#f6d49a', '#f4c487', '#e8b48c', '#bcb4b8', '#94aec8', '#7a9ec4'], [[.34, .22, 'mesa', '#c47a5a'], [.2, .2, 'mesa', '#a85a3c'], [.1, .05, 'hill', '#d8a468']], [.74, .56, .1, '#fff0c0']],
+  alps: [['#dcecf4', '#c4dff0', '#a4cce8', '#84b8e0', '#6aa4d4'], [[.4, .4, 'peak', '#c4d4e4'], [.26, .3, 'peak', '#8aa4b8'], [.16, .1, 'hill', '#6a9a5a'], [.08, .05, 'hill', '#5a8a46']], [.2, .8, .07, '#fff6d0']],
+  sea: [['#f2e4c8', '#d8e4e0', '#b4d8e4', '#8cc4e0', '#74b0d8'], [[.3, 0, 'hill', '#3a8aa8'], [.2, .015, 'hill', '#2f7a98'], [.1, .02, 'hill', '#4a9ab0']], [.7, .6, .08, '#fff4c8']],
+  dusk: [['#f0a060', '#e88068', '#b8628a', '#6a4a8a', '#3a3468', '#23244a'], [[.2, .16, 'hill', '#4a3a5a'], [.1, .1, 'hill', '#2f2a44']], [.5, .3, .12, '#ffe0a0']],
+  city: [['#e8dcc8', '#d0d8dc', '#b0ccdc', '#90b8d4'], [[.3, .4, 'city', '#a8b4c0'], [.18, .34, 'city', '#7a8a9a'], [.08, .2, 'city', '#5a6a78']], null],
+  mars: [['#f0c8a0', '#e8b088', '#d89870', '#c08468', '#a07468'], [[.24, .2, 'mesa', '#b86a48'], [.14, .12, 'hill', '#a05434'], [.06, .05, 'hill', '#c0704a']], [.3, .7, .05, '#f4f4ff']],
+  polar: [['#e8f0f4', '#d0e2ec', '#b0d0e4', '#90bcdc', '#7aa8d0'], [[.2, .2, 'peak', '#d4e2ec'], [.12, .06, 'hill', '#eef4f8']], [.6, .4, .06, '#fff8e0']],
+  jungle: [['#d8e8c8', '#b8dcc4', '#90c8c0', '#74b4c4'], [[.4, .2, 'hill', '#6aa27a'], [.3, .16, 'tree', '#4a8a52'], [.16, .14, 'tree', '#34723e']], null],
+  hell: [['#ffb050', '#f07a3a', '#c8482a', '#7a2a24', '#3a1a20'], [[.3, .3, 'peak', '#5a2a24'], [.12, .14, 'peak', '#2f1a1a']], null]
+};
+export function scenery(b, x0, x1, y0, y1, z, kind = 'alps', sd = 1) {
+  const w = x1 - x0, h = y1 - y0, [sky, rid, sun] = SCN[kind], C = [(x0 + x1) / 2, (y0 + y1) / 2, z - 99], hs = i => { const v = Math.sin((i + sd * 7.3) * 127.1) * 43758.5; return v - Math.floor(v); }; let k = 0;
+  const f = (pts, c) => poly(b, pts.map(p => [x0 + p[0] * w, y0 + p[1] * h, z + k * .05]), c, C);
+  sky.forEach((c, i) => f([[0, i / sky.length], [1, i / sky.length], [1, (i + 1) / sky.length], [0, (i + 1) / sky.length]], c));
+  if (sun) { k++; const [sx, sy, r, c] = sun, n = 22, R = r * h; for (let i = 0; i < n; i++) f([[sx, sy], [sx + Math.cos(i / n * PI * 2) * R / w, sy + Math.sin(i / n * PI * 2) * r], [sx + Math.cos((i + 1) / n * PI * 2) * R / w, sy + Math.sin((i + 1) / n * PI * 2) * r]], c); }
+  rid.forEach(([base, amp, t, c], q) => { k++; const n = Math.max(6, Math.round(w / (t === 'city' ? 1.6 : t === 'tree' ? 1.4 : t === 'hill' ? 1.2 : 2.6))), y = i => t === 'hill' ? base + amp * (.5 + .5 * Math.sin(i * .5 + q * 2 + sd)) : base + amp * hs(i + q * 31) * (t === 'peak' ? (i % 2 ? 1 : .35) : 1); for (let i = 0; i < n; i++) { const a = i / n, d = (i + 1) / n, ya = y(i), yb = y(i + 1); if (t === 'mesa' || t === 'city') f([[a, 0], [d, 0], [d - (t === 'mesa' ? .12 / n : 0), ya], [a + (t === 'mesa' ? .12 / n : 0), ya]], c); else if (t === 'tree') { f([[a, 0], [d, 0], [d, ya], [a, ya]], c); f([[a - .3 / n, ya], [d + .3 / n, ya], [(a + d) / 2, ya + .1]], c); } else f([[a, 0], [d, 0], [d, yb], [a, ya]], c); if (t === 'peak' && base > .25 && i % 2 && ya > base + amp * .5) f([[a - .3 / n, ya - (ya - y(i - 1)) * .3], [a + .3 / n, ya - (ya - yb) * .3], [a, ya]], '#f6fafc'); } });
+}
+// a big pair of doors with a frame, steps and a lamp each side, on the wall at z
+export function portal(b, x, y, z, w, h, o = {}) { const c = o.col || '#7a4a28', f = o.frame || '#e6dcc4'; b.box(w + .9, h + .5, .3, x, y, z, f); b.box(w + 1.5, .4, .7, x, y + h + .5, z + .1, f); for (const e of [-1, 1]) { b.box(w / 2 - .06, h, .2, x + e * w / 4, y, z + .16, c); b.box(w / 2 - .6, h * .36, .1, x + e * w / 4, y + h * .54, z + .26, o.panel || c, {}); b.box(w / 2 - .6, h * .34, .1, x + e * w / 4, y + h * .1, z + .26, o.panel || c); b.sph(.1, x + e * .28, y + h * .46, z + .36, '#d8a84a', ME); b.cyl(.2, .14, .5, x + e * (w / 2 + 1.1), y + h * .62, z + .4, '#ffe0a0', { glow: 1.4, seg: 8 }); } if (o.sign) b.box(w + 1, .8, .2, x, y + h + 1.1, z + .2, o.sign); }
