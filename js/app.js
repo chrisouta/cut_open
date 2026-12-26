@@ -186,7 +186,7 @@ extras.start({
     if (cur === id && !busy && index != null) visitSpotlight(index);
   },
   go: n => { const p = ALL.find(p => p.name === n); if (p) go(p); }, note: n => ALL.find(p => p.name === n)?.note || '', hold: v => { held = v; last = performance.now(); } });
-for (const [b, m] of [['bpics', 'pictures'], ['bfilm', 'film']]) $(b).addEventListener('click', () => { if (cur) extras.show(cur, m); });
+$('bpics').addEventListener('click', () => { if (cur) extras.show(cur); });
 $('bsound').addEventListener('click', () => { sound.toggle(); wake(); }); $('bhunt').addEventListener('click', () => { hunt.show(); if (hunt.isOpen()) { openFind(false); closeCard(); } });
 const gallery = () => { extras.words(); hunt.words(); };
 hunt.start({

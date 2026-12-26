@@ -1,11 +1,10 @@
-// The parts of the page that need no 3D: the window to choose a model, and each model's pictures and film.
-// They also work on a phone or browser that can't run the models themselves. Nothing here is fetched before it is opened.
+// The model chooser and picture viewer work even when the 3D scene cannot load.
 import { LIST, GROUPS } from './list.js';
 import { T, F, useModel } from './lang.js';
 
 const $ = id => document.getElementById(id), media = f => new URL('../media/' + f, import.meta.url).href;
 const outline = p => `<svg viewBox="0 0 60 22" aria-hidden="true"><path d="${p}"/></svg>`, nameOf = id => LIST.find(l => l[0] === id)[1];
-let host = {}, only = false;   // only: pictures and films, no 3D
+let host = {}, only = false;   // only: pictures without 3D
 
 // ---- choosing a model ----
 export function start(h) {
@@ -108,34 +107,42 @@ export function done() { let f = {}; try { f = JSON.parse(localStorage.getItem('
 export function instead() { $('loadb').hidden = false; }
 $('loadb').addEventListener('click', () => { only = true; choose(); });
 
-// ---- pictures and film ----
+// ---- pictures ----
 const CAP = { '*open': 'Cut open', '*closed': 'Closed', '*night': 'At night', '*day': 'By day' }, cap = n => T(CAP[n] || n), infos = new Map();
-let cur = '', info = null, at = 0, mode = 'pictures', bad = false;
+let cur = '', info = null, at = 0, bad = false;
 const fetchInfo = id => infos.get(id) ?? infos.set(id, fetch(media(id + '/info.json')).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { infos.delete(id); throw e; })).get(id);
-export async function show(id, m = 'pictures') {
-  if (id !== cur) { cur = id; at = 0; info = null; $('pic').removeAttribute('src'); $('film').removeAttribute('src'); $('film').load(); } mode = m; bad = false;
-  if (!$('show').open) { $('show').showModal(); host.hold?.(true); } paint();
-  try { if (only) await useModel(id); const i = await fetchInfo(id); if (id === cur) info = i; } catch { bad = id === cur; } if (id === cur) { paint(); $(mode === 'film' ? 'film' : 'picn').focus({ preventScroll: true }); }
+export async function show(id) {
+  if (id !== cur) { cur = id; at = 0; info = null; $('pic').removeAttribute('src'); }
+  bad = false;
+  if (!$('show').open) { $('show').showModal(); host.hold?.(true); }
+  paint();
+  try {
+    if (only) await useModel(id);
+    const data = await fetchInfo(id);
+    if (id === cur) info = data;
+  } catch { if (id === cur) bad = true; }
+  if (id === cur && $('show').open) {
+    paint();
+    $('picn').focus({ preventScroll: true });
+  }
 }
 function paint() {
-  const film = mode === 'film'; $('showh').textContent = T(nameOf(cur)); $('tabp').setAttribute('aria-pressed', !film); $('tabf').setAttribute('aria-pressed', film);
-  $('pic').hidden = film; $('film').hidden = !film; $('picp').hidden = $('picn').hidden = film; $('chap').hidden = !film; $('capt').hidden = film; $('capn').hidden = film; $('goto').hidden = true;
-  if (!info) { $('capt').hidden = false; $('capt').textContent = T(bad ? 'The pictures could not be fetched. Check the connection and try again.' : 'Fetching the pictures'); $('capc').textContent = ''; $('save').hidden = true; $('chap').replaceChildren(); return; }
-  $('save').hidden = false;
-  if (film) {
-    const v = $('film'), f = media(`${cur}/film.mp4`); if (v.src !== f) { v.poster = media(`${cur}/1.webp`); v.src = f; } $('capc').textContent = ''; $('save').href = f; $('save').download = cur + '.mp4'; $('save').textContent = T('Download the film');
-    $('chap').replaceChildren(...info.f.map(([t, n]) => { const b = document.createElement('button'); b.type = 'button'; b.dataset.t = t; b.textContent = n === '*open' ? T('Opening up') : cap(n); b.addEventListener('click', () => { v.currentTime = t + .05; v.play().catch(() => { }); }); return b; })); chapter(); return;
+  $('showh').textContent = T(nameOf(cur));
+  $('save').hidden = !info;
+  if (!info) {
+    $('capt').textContent = T(bad ? 'The pictures could not be fetched. Check the connection and try again.' : 'Fetching the pictures');
+    $('capc').textContent = '';
+    $('capn').hidden = $('goto').hidden = true;
+    return;
   }
-  $('film').pause(); const n = info.p[at], f = media(`${cur}/${at + 1}.webp`), note = info.n?.[n] || host.note?.(n) || '';
+  const n = info.p[at], f = media(`${cur}/${at + 1}.webp`), note = info.n?.[n] || host.note?.(n) || '';
   if ($('pic').src !== f) { $('pic').classList.add('wait'); $('pic').src = f; } $('pic').alt = `${T(nameOf(cur))}: ${cap(n)}`; $('capt').textContent = cap(n); $('capn').textContent = note ? T(note) : ''; $('capn').hidden = !note;
   $('capc').textContent = F('{a} of {b}', { a: at + 1, b: info.p.length }); $('save').href = f; $('save').download = `${cur}-${at + 1}.webp`; $('save').textContent = T('Download the picture'); $('goto').hidden = only || !host.go || n[0] === '*';
 }
-const turn = d => { if (!info || mode === 'film') return; at = (at + d + info.p.length) % info.p.length; paint(); };
-const chapter = () => { const t = $('film').currentTime; let on = null; for (const b of $('chap').children) if (+b.dataset.t <= t + .06) on = b; for (const b of $('chap').children) b.toggleAttribute('aria-current', b === on); };
+const turn = d => { if (!info) return; at = (at + d + info.p.length) % info.p.length; paint(); };
 $('pic').addEventListener('load', () => { $('pic').classList.remove('wait'); if (info) new Image().src = media(`${cur}/${(at + 1) % info.p.length + 1}.webp`); });
-$('picp').addEventListener('click', () => turn(-1)); $('picn').addEventListener('click', () => turn(1)); $('film').addEventListener('timeupdate', chapter);
-$('tabp').addEventListener('click', () => { mode = 'pictures'; paint(); }); $('tabf').addEventListener('click', () => { mode = 'film'; paint(); if (info) $('film').play().catch(() => { }); });
+$('picp').addEventListener('click', () => turn(-1)); $('picn').addEventListener('click', () => turn(1));
 $('goto').addEventListener('click', () => { const n = info.p[at]; $('show').close(); host.go(n); });
-$('showx').addEventListener('click', () => $('show').close()); $('show').addEventListener('close', () => { $('film').pause(); host.hold?.(false); if (only) choose(); });
-$('show').addEventListener('keydown', e => { if (e.target === $('film')) return; if (e.key === 'ArrowLeft') turn(-1); if (e.key === 'ArrowRight') turn(1); });
+$('showx').addEventListener('click', () => $('show').close()); $('show').addEventListener('close', () => { host.hold?.(false); if (only) choose(); });
+$('show').addEventListener('keydown', e => { if (e.key === 'ArrowLeft') turn(-1); if (e.key === 'ArrowRight') turn(1); });
 let sx = null; $('stage').addEventListener('touchstart', e => { sx = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true }); $('stage').addEventListener('touchend', e => { if (sx == null) return; const d = e.changedTouches[0].clientX - sx; sx = null; if (Math.abs(d) > 45) turn(d < 0 ? 1 : -1); });

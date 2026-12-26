@@ -1,4 +1,4 @@
-// The stills and films remain accessible if a 3D module fails to load.
+// Pictures remain accessible if a 3D module fails to load.
 import * as extras from './extras.js';
 import { firstLang, setLang, page, T } from './lang.js';
 
