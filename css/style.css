@@ -257,3 +257,38 @@ progress{width:100%;height:10px;appearance:none;-webkit-appearance:none;border:0
   #models{width:min(342px,calc(100% - 360px))}
   #cardb button{font-size:13px;padding-inline:5px}
 }
+
+#spot{position:relative}
+#spotCount:not(:empty){border-radius:1em;font-size:12px;line-height:1.45;min-width:1.45em;background:#ffda8b;color:#372713}
+#spotCount:empty{display:none}
+#cardb #nextSpot{background:#8c2c22}
+#cardb:has(#nextSpot:not([hidden])) #nearby{background:var(--hull)}
+@media(max-width:1080px),(max-height:540px){
+  #spotCount:not(:empty){position:absolute;top:3px;right:3px;font-size:10px}
+}
+
+/* The model chooser has a second, searchable shelf of close-ups. */
+#collection{margin-right:14px;min-height:40px;padding:0 12px;border:1px solid #8b7854;border-radius:8px;color:#ffda8b;background:transparent;cursor:pointer;white-space:nowrap}
+#collection b{margin-left:3px;font-size:.86em}
+#collection:hover{background:#463824}
+#collection[aria-pressed=true]{color:#382516;background:#ffda8b}
+#exhibits{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(204px,100%),1fr));align-content:start;gap:14px 6px;padding:12px 20px 22px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#exhibits button{display:grid;align-content:start;text-align:left;border:0;border-radius:8px;padding:8px;color:var(--paper);background:transparent;cursor:pointer}
+#exhibits button:hover,#exhibits button:focus-visible{background:#353c43;outline-offset:-2px}
+#exhibits img{width:100%;height:auto;aspect-ratio:16/9;border-radius:5px;background:#22303a}
+#exhibits span{margin:8px 0 3px;font-weight:600;line-height:1.35}
+#exhibits small{color:#c3c8c9;font-size:13px}
+@media(max-width:760px),(max-height:540px){
+  #collection{font-size:14px;min-height:36px;margin-right:4px;padding:0 8px}
+  #exhibits{grid-template-columns:repeat(auto-fill,minmax(min(128px,100%),1fr));padding:4px 10px 12px;gap:7px 3px}
+  #exhibits button{padding:5px;font-size:14px}
+  #gallery h2{font-size:clamp(16px,4.6vw,23px)}
+  #galq{min-width:0}
+}
+
+@media(max-width:440px){
+  :root:lang(en) #gallery h2{flex-basis:0;font-size:16px;line-height:1.15}
+  :root:lang(en) #collection{font-size:13px;padding:0 6px}
+  :root:lang(en) #collection b{display:none}
+  #gallery header{padding-left:14px}
+}

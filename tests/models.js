@@ -3,6 +3,8 @@
 // Pass an array of model IDs for a shorter run. This moves the camera, pauses
 // playback and changes scenes. It never submits scores or changes preferences.
 import { ORDER } from '../js/list.js';
+import { highlights } from '../js/spotlight.js';
+import { T } from '../js/lang.js';
 import { ACT, actionSample, posOf } from '../js/people.js';
 
 const el = id => document.getElementById(id);
@@ -21,7 +23,11 @@ export async function checkModels(ids = ORDER) {
     check(a.D.tour.every(n => a.places.some(p => p.name === n)), 'missing stop');
     check(a.places.every(finite), 'invalid camera destination');
     check(a.people.length > 0, 'empty crowd');
-    check(a.spotlight?.camera.every(Number.isFinite) && !el('spot').hidden, 'missing spotlight');
+    const additions = highlights(id), spots = a.spotlights;
+    check(spots.length === additions.length + 1 && !el('spot').hidden, 'missing spotlight');
+    check(new Set(spots.map(p => p.name)).size === spots.length, 'duplicate title');
+    check(spots.every(p => p.camera.length === 7 && p.camera.every(Number.isFinite) && p.d > 0 &&
+      p.cut >= a.M.cut.min && p.cut <= a.M.cut.max && typeof p.tick === 'function'), 'invalid spotlight');
     check(a.people.every(p => Number.isFinite(actionSample(p, 40))), 'invalid action time');
     if (id === 'titanic') {
       const level = a.people.filter(p => p.act === ACT.swim ||
@@ -48,6 +54,14 @@ export async function checkModels(ids = ORDER) {
       check(a.S.t === t, 'clock advanced while paused');
     }
     el('spot').click();
+    check(el('nextSpot').hidden === (spots.length === 1), 'incorrect switch visibility');
+    for (const [i, spot] of spots.entries()) {
+      check(a.spotlight === spot && el('cardh').textContent === T(spot.name), 'wrong spotlight');
+      check(a.S.cut === spot.cut && !a.S.follow, 'wrong cut or tracking state');
+      if (i < additions.length) check(spot.name === additions[i].name, 'gallery order mismatch');
+      if (spots.length > 1) el('nextSpot').click();
+    }
+    check(a.spotlight === spots[0], 'spotlights did not wrap');
     check(!el('nearby').hidden && !a.S.sel, 'missing nearby button');
     el('nearby').click();
     const nearby = a.S.sel;
@@ -80,7 +94,7 @@ export async function checkModels(ids = ORDER) {
       check(Math.hypot(p.x, p.y) < .00001, 'pointer projection drift');
     }
     check(!gl.isContextLost() && gl.getError() === gl.NO_ERROR, 'WebGL error');
-    results.push({ id, people: a.people.length, actions: actions.length, props: rigs.size,
+    results.push({ id, highlights: spots.length, people: a.people.length, actions: actions.length, props: rigs.size,
       stops: a.D.tour.length, programs: a.renderer.info.programs.length });
   }
   console.table(results);

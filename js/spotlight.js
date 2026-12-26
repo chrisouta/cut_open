@@ -1,4 +1,10 @@
-// One curated camera per model. Keep the original tour and saved viewpoints intact.
+// Standalone scenes have their own cameras and share the model's playback clock.
+import { INSTRUMENTS } from './scenes/instruments.js';
+import { INDUSTRY } from './scenes/industry.js';
+import { OCEAN } from './scenes/ocean.js';
+import { FESTIVAL } from './scenes/festival.js';
+import { DOCKS } from './scenes/docks.js';
+import { VOYAGES } from './scenes/voyages.js';
 import { WILDLIFE, buildWildlife } from './scenes/wildlife.js';
 import { SCIENCE, buildScience } from './scenes/science.js';
 import { STAGE, buildStage } from './scenes/stage.js';
@@ -144,7 +150,7 @@ show(inspection, 'A sweep over the suitcases', 'The gauge slides down its guides
   ['jumbo',[12,1.8,-42.4,10,20,7,-3.1]]
 ]);
 
-export function buildSpotlight(scene, id) {
+function originalSpotlight(scene, id) {
   const spot = shows[id] || HERITAGE[id] || STAGE[id] || SCIENCE[id] || WILDLIFE[id];
   if (!spot) return;
   const { name, note, camera, builder, args } = spot;
@@ -153,4 +159,21 @@ export function buildSpotlight(scene, id) {
   if (!tick) return;
   const [x, y, z, d, az, el, cut] = camera;
   return { name, note, camera, x, y, z, d, az, el, cut, g: 'Spotlight', tick, flat: builder === harbour };
+}
+
+// The gallery can list the new exhibits without constructing any of their meshes.
+export function highlights(id) {
+  const entry = INSTRUMENTS[id] || INDUSTRY[id] || OCEAN[id] || FESTIVAL[id] || DOCKS[id] || VOYAGES[id];
+  return entry ? (Array.isArray(entry) ? entry : [entry]) : [];
+}
+
+export function buildSpotlights(scene, id) {
+  const original = originalSpotlight(scene, id);
+  const spots = highlights(id).map(item => {
+    const { name, note, camera, flat } = item;
+    const [x, y, z, d, az, el, cut] = camera;
+    return { name, note, camera, x, y, z, d, az, el, cut, flat, g: 'Spotlight', tick: item.build(scene) };
+  });
+  if (original) spots.push(original);
+  return spots;
 }

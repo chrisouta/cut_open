@@ -22,10 +22,81 @@ export function start(h) {
 }
 $('all').addEventListener('click', () => choose()); $('galx').addEventListener('click', () => $('gallery').close());
 $('gallery').addEventListener('click', e => { if (e.target === $('gallery')) $('gallery').close(); });
-function choose() { $('galq').value = ''; sift(); $('gallery').showModal(); ($('groups').querySelector('[aria-current]') || $('groups').querySelector('a')).focus(); }
+// Only the interactive viewer can navigate to a particular scene. Leave the
+// pictures-only fallback usable even when WebGL is unavailable.
+function choose() {
+  $('collection').hidden = only || !host.highlights;
+  if (!only && host.highlights) {
+    $('collection').querySelector('b').textContent = LIST.reduce((n, [id]) => n + host.highlights(id).length, 0);
+  }
+  $('galq').value = '';
+  collection(false);
+  $('gallery').showModal();
+  ($('groups').querySelector('[aria-current]') || $('groups').querySelector('a')).focus();
+}
+
+function makeExhibits() {
+  if ($('exhibits').childElementCount) return;
+  for (const [, ids] of GROUPS) for (const id of ids) {
+    host.highlights(id).forEach(({ name, note }, index) => {
+      const row = document.createElement('button'), im = new Image(480, 270);
+      row.type = 'button';
+      row.dataset.model = id;
+      row.dataset.note = note;
+      row.dataset.index = index;
+      Object.assign(im, { alt: '', loading: 'lazy', decoding: 'async' });
+      im.onerror = () => { im.onerror = null; im.src = media('t/' + id + '.webp'); };
+      im.src = media('highlights/' + id + '-' + index + '.webp');
+      const title = document.createElement('span'), model = document.createElement('small');
+      title.dataset.en = name;
+      model.dataset.en = nameOf(id);
+      row.append(im, title, model);
+      row.onclick = () => {
+        $('gallery').close();
+        host.pick(id, index);
+      };
+      $('exhibits').append(row);
+    });
+  }
+}
+function collection(on) {
+  if (on) makeExhibits();
+  $('collection').setAttribute('aria-pressed', on);
+  $('groups').hidden = on;
+  $('exhibits').hidden = !on;
+  if (on) {
+    for (const e of $('exhibits').querySelectorAll('[data-en]')) e.textContent = T(e.dataset.en);
+    $('exhibits').scrollTop = 0;
+  }
+  const prompt = T(on ? 'Search highlights' : 'Search the models');
+  $('galq').placeholder = prompt;
+  $('galq').setAttribute('aria-label', prompt);
+  sift();
+}
+$('collection').addEventListener('click', () => collection($('exhibits').hidden));
+
 function sift() {
-  const q = $('galq').value.trim().toLowerCase(); let n = 0;
-  for (const s of $('groups').querySelectorAll('section')) { let any = 0; for (const a of s.querySelectorAll('a')) { const en = a.lastElementChild.dataset.en, on = !q || `${en} ${T(en)} ${a.id.slice(2)}`.toLowerCase().includes(q); a.hidden = !on; any += on; } s.hidden = !any; n += any; }
+  const q = $('galq').value.trim().toLowerCase(), models = $('exhibits').hidden;
+  let n = 0;
+  if (models) {
+    for (const s of $('groups').querySelectorAll('section')) {
+      let any = 0;
+      for (const a of s.querySelectorAll('a')) {
+        const en = a.lastElementChild.dataset.en;
+        a.hidden = !!q && ![en, T(en), a.id.slice(2)].join(' ').toLowerCase().includes(q);
+        if (!a.hidden) any++;
+      }
+      s.hidden = !any;
+      n += any;
+    }
+  } else {
+    for (const b of $('exhibits').children) {
+      const { model, note } = b.dataset, title = b.querySelector('span').dataset.en, en = nameOf(model);
+      b.hidden = !!q && ![model, en, T(en), title, T(title), note, T(note)].join(' ').toLowerCase().includes(q);
+      if (!b.hidden) n++;
+    }
+  }
+  $('galn').textContent = T(models ? 'No model by that name.' : 'No matching highlights.');
   $('galn').hidden = n > 0;
 }
 $('galq').addEventListener('input', sift);

@@ -9,7 +9,7 @@ import { groups, buildAll, stats, resetKit } from './kit.js';
 import { rooms } from './plan.js';
 import { actionDetail, portraitDepth, buildPeople, people, posOf, ROLE, count, ACT, resetPeople } from './people.js';
 import { buildWorld, E } from './world.js';
-import { buildSpotlight } from './spotlight.js';
+import { buildSpotlights, highlights } from './spotlight.js';
 import { contactShadows } from './ground.js';
 import { animateProps } from './motion.js';
 import { finishMap } from './finishes.js';
@@ -22,7 +22,7 @@ import * as extras from './extras.js';
 import * as sound from './sound.js';
 import * as hunt from './hunt.js';
 
-let spotlight, contacts;
+let spotlights = [], spotlight, contacts;
 let D = null, cur = null, world = null, PL = [], TOUR = [], ALL = [], DECKS = [];
 
 const $ = id => document.getElementById(id), root = document.documentElement;
@@ -86,6 +86,7 @@ function clear() {
   }
   for (const r of resources) r.dispose();
   renderer.renderLists.dispose();
+  spotlights = [];
   spotlight = contacts = null;
   world = null;
   resetKit(); resetPeople(); seaClear(); rooms.length = 0; S.crowd = [];
@@ -101,7 +102,15 @@ async function build(entry) {
   const [mod, more, dug, digger] = await Promise.all([entry[4](), MORE.has(entry[0]) ? import(`./more/${entry[0]}.js`) : null, ...DIG.has(entry[0]) ? [import(`./dig/${entry[0]}.js`), import('./digger.js')] : []]), extras = c => { dug?.default(c); more?.default(c); }; D = mod.default; clear(); setModel(D.form);
   const steps = [...D.steps,
     ['Hanging the pictures', () => { dressAll(scene, entry[0], D.dress, extras, D.form, D.world); }],
-    ['Carrying in the furniture', () => { finishLight(); spotlight = buildSpotlight(scene, entry[0]); $('spot').hidden = !spotlight; buildAll(scene); animateProps(scene); }],
+    ['Carrying in the furniture', () => {
+      finishLight();
+      spotlights = buildSpotlights(scene, entry[0]);
+      spotlight = spotlights[0];
+      $('spot').hidden = !spotlight;
+      $('spotCount').textContent = spotlights.length > 1 ? spotlights.length : '';
+      buildAll(scene);
+      animateProps(scene);
+    }],
     ['Sending everyone to work', () => { S.crowd = buildPeople(scene).meshes; contacts = contactShadows(scene, people); }],
     ['Setting the model on its stand', () => { world = buildWorld(scene, D.world); if (!scene.environment) { const pm = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(); scene.environment = pm.fromScene(room, .04).texture; room.dispose(); pm.dispose(); } }]];
   for (let i = 0; i < steps.length; i++) { await say(steps[i][0], 5 + i / steps.length * 85); await steps[i][1](scene); }
@@ -170,7 +179,13 @@ let nightWas = null; $('night').addEventListener('click', () => { nightWas = nul
 setNight(S.night); setPause(S.paused);
 const stepTo = d => open(ORDER[(ORDER.indexOf(cur) + d + ORDER.length) % ORDER.length]);
 $('prev').addEventListener('click', () => stepTo(-1)); $('nextm').addEventListener('click', () => stepTo(1));
-extras.start({ pick: id => open(id), go: n => { const p = ALL.find(p => p.name === n); if (p) go(p); }, note: n => ALL.find(p => p.name === n)?.note || '', hold: v => { held = v; last = performance.now(); } });
+extras.start({
+  highlights,
+  pick: async (id, index) => {
+    await open(id);
+    if (cur === id && !busy && index != null) visitSpotlight(index);
+  },
+  go: n => { const p = ALL.find(p => p.name === n); if (p) go(p); }, note: n => ALL.find(p => p.name === n)?.note || '', hold: v => { held = v; last = performance.now(); } });
 for (const [b, m] of [['bpics', 'pictures'], ['bfilm', 'film']]) $(b).addEventListener('click', () => { if (cur) extras.show(cur, m); });
 $('bsound').addEventListener('click', () => { sound.toggle(); wake(); }); $('bhunt').addEventListener('click', () => { hunt.show(); if (hunt.isOpen()) { openFind(false); closeCard(); } });
 const gallery = () => { extras.words(); hunt.words(); };
@@ -224,9 +239,10 @@ function fillList() {
     }
     return;
   }
-  if (spotlight && (!q || [spotlight.name, T(spotlight.name), T('Spotlight')].join(' ').toLowerCase().includes(q))) {
+  const matches = spotlights.filter(p => !q || [p.name, T(p.name), p.note, T(p.note), T('Spotlight')].join(' ').toLowerCase().includes(q));
+  if (matches.length) {
     head('Spotlight');
-    L.append(btn(T(spotlight.name), '', visitSpotlight));
+    for (const p of matches) L.append(btn(T(p.name), '', () => visitSpotlight(spotlights.indexOf(p))));
   }
   if (!q) { for (const [g] of PL) { head(g); ALL.filter(p => p.g === g).forEach(p => L.append(btn(T(p.name), '', () => { go(p); openFind(false); }))); } return; }
   const pl = ALL.filter(p => [p.name, p.g, T(p.name), T(p.g)].join(' ').toLowerCase().includes(q));
@@ -253,6 +269,7 @@ function card(h, w, n, o = {}) {
   $('follow').hidden = $('portrait').hidden = !o.person;
   $('another').hidden = !o.person || people.length < 2;
   $('nearby').hidden = !o.spot || !people.length;
+  $('nextSpot').hidden = !o.spot || spotlights.length < 2;
   $('follow').setAttribute('aria-pressed', 'false');
   $('next').hidden = !o.tour;
   $('card').hidden = false;
@@ -264,15 +281,34 @@ const closeCard = () => { $('card').hidden = true; $('follow').setAttribute('ari
 $('cardx').addEventListener('click', closeCard);
 const deckName = r => { const d = DECKS.find(d => d.id === r.deck); return d ? d.name : D.deckNames?.[r.deck] || (r.deck === 'lorlop' ? 'Lower orlop deck' : ''); };
 
-function go(p, tour = false) { if (!tour) S.tour = -1; S.follow = null; if (S.deck != null || S.stop != null) setDeck(null, false); setCut(p.cut ?? M.cut.def); flyTo(V(p.x, p.y + (p.flat ? 0 : sheer(p.x, p.y)), p.z), p.d, p.az, p.el, tour ? 2.6 : 1.9); card(p.name, tour ? () => F('Stop {a} of {b}', { a: S.tour + 1, b: TOUR.length }) : p.g, p.note, { tour, spot: p === spotlight, framed: true }); }
+function go(p, tour = false) {
+  if (!tour) S.tour = -1;
+  S.follow = null;
+  if (S.deck != null || S.stop != null) setDeck(null, false);
+  setCut(p.cut ?? M.cut.def);
+  flyTo(V(p.x, p.y + (p.flat ? 0 : sheer(p.x, p.y)), p.z), p.d, p.az, p.el, tour ? 2.6 : 1.9);
+  const spot = p === spotlight;
+  let section = p.g;
+  if (tour) section = () => F('Stop {a} of {b}', { a: S.tour + 1, b: TOUR.length });
+  if (spot && spotlights.length > 1) section = () => T('Spotlight') + '  ·  ' + (spotlights.indexOf(p) + 1) + ' / ' + spotlights.length;
+  card(p.name, section, p.note, { tour, spot, framed: true });
+}
 
-function visitSpotlight() {
-  if (!spotlight) return;
+function visitSpotlight(index = 0) {
+  if (!spotlights[index]) return;
   openFind(false);
   hunt.show(false);
+  spotlight = spotlights[index];
   go(spotlight);
 }
-$('spot').addEventListener('click', visitSpotlight);
+function nextSpot() {
+  if (spotlights.length) visitSpotlight((spotlights.indexOf(spotlight) + 1) % spotlights.length);
+}
+$('spot').addEventListener('click', () => {
+  if (!$('card').hidden && !$('nextSpot').hidden) nextSpot();
+  else visitSpotlight();
+});
+$('nextSpot').addEventListener('click', nextSpot);
 $('nearby').addEventListener('click', () => {
   const { x, y, z } = spotlight;
   let best, least = Infinity;
@@ -440,7 +476,9 @@ function update(dt) {
   sun.color.copy(day).lerp(moon, n); sun.intensity = lerp(3.1, .30, n); hemi.intensity = lerp(.75, .06, n); scene.environmentIntensity = lerp(.42, .045, n); U.uLamp.value = lerp(.62, 1.5, n); U.uCap.value = lerp(.95, .34, n);
   settling = !!fly || S.open < 1 || S.cutNow !== S.cut || S.topNow !== top || n !== Number(S.night) || E.uSeaF.value !== sf;
   post.mOut.uniforms.uBl.value = lerp(.42, 1.1, n); post.mBright.uniforms.k.value = lerp(1.35, .7, n); post.mOut.uniforms.uEx.value = lerp(1, 1.15, n);
-  D.update?.(S.t, elapsed); seaTick(S.t); spotlight?.tick(S.t); world.update(cam);
+  D.update?.(S.t, elapsed); seaTick(S.t);
+  for (const spot of spotlights) spot.tick(S.t);
+  world.update(cam);
   // camera
   if (fly) { fly.k = Math.min(1, fly.k + dt / fly.sec); const k = ez(fly.k); cam.position.lerpVectors(fly.a, fly.b, k); ctl.target.lerpVectors(fly.ta, fly.tb, k); cam.position.addScaledVector(V(0, .35, 1), Math.sin(k * Math.PI) * Math.min(28, fly.ta.distanceTo(fly.tb) * .22)); if (fly.k >= 1) fly = null; }
   if (S.follow) {
@@ -573,4 +611,4 @@ addEventListener('hashchange', () => { const id = location.hash.slice(1); if (LI
 }
 
 // for anyone tinkering in the console
-window.app = { visitSpotlight, get spotlight() { return spotlight; }, hunt, roomAt, posOf: p => { const q = posOf(p, S.t); q.y += sheer(q.x, q.y); return q; }, ctl, S, U, E, M, scene, cam, people, rooms, groups, stats, report, count, renderer, post, setCut, setDeck, setNight, setPause, open, go: n => go(ALL.find(p => p.name === n)), goRoom: n => goRoom(rooms.find(r => r.name === n)), meet, flyTo: (x, y, z, d, az, el, s) => flyTo(V(x, y, z), d, az, el, s), update, get D() { return D; }, get places() { return ALL; } };
+window.app = { visitSpotlight, get spotlights() { return spotlights; }, get spotlight() { return spotlight; }, hunt, roomAt, posOf: p => { const q = posOf(p, S.t); q.y += sheer(q.x, q.y); return q; }, ctl, S, U, E, M, scene, cam, people, rooms, groups, stats, report, count, renderer, post, setCut, setDeck, setNight, setPause, open, go: n => go(ALL.find(p => p.name === n)), goRoom: n => goRoom(rooms.find(r => r.name === n)), meet, flyTo: (x, y, z, d, az, el, s) => flyTo(V(x, y, z), d, az, el, s), update, get D() { return D; }, get places() { return ALL; } };
