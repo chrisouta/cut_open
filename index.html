@@ -24,7 +24,18 @@
   <button id="nextm" data-t="aria-label" type="button" aria-label="Next model"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2L10 10L2 18"/></svg></button>
 </nav>
 <label id="langs"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M2 10H18M10 2C4.5 7 4.5 13 10 18C15.5 13 15.5 7 10 2Z"/></svg><span class="sr">Language, 言語, 语言</span><select id="lang"><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option><option value="zh" lang="zh-Hans">简体中文</option></select></label>
-<dialog id="gallery" aria-labelledby="galh"><header><h2 id="galh" data-t="text">Choose a model</h2><button id="galx" data-t="aria-label" class="x" type="button" aria-label="Close">×</button></header><div id="groups"></div></dialog>
+<nav id="more" data-t="aria-label" aria-label="More of this model">
+  <button id="bpics" type="button" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4H18V16H2ZM2 14L7.5 9L11 12.5L14 10L18 13.5M13.2 7H13.4"/></svg><span id="bpicst" data-t="text">Pictures</span></button>
+  <button id="bfilm" type="button" aria-haspopup="dialog"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2 4H18V16H2ZM8 7.2V12.8L13 10Z"/></svg><span id="bfilmt" data-t="text">Film</span></button>
+  <button id="bsound" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M2.5 7.5H6L10.5 3.5V16.5L6 12.5H2.5ZM13 7.5C14.3 8.8 14.3 11.2 13 12.5M15.2 5C18 7.8 18 12.2 15.2 15"/></svg><span id="bsoundt" data-t="text">Sound</span></button>
+  <button id="bhunt" type="button" aria-expanded="false" aria-controls="hunt"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8.5 2.5A6 6 0 1 0 8.5 14.5A6 6 0 1 0 8.5 2.5ZM13 13L18 18"/></svg><span id="bhuntt" data-t="text">Find them</span></button>
+</nav>
+<dialog id="gallery" aria-labelledby="galh"><header><h2 id="galh" data-t="text">Choose a model</h2><input id="galq" data-t="placeholder aria-label" type="search" placeholder="Search the models" aria-label="Search the models" autocomplete="off"><button id="galx" data-t="aria-label" class="x" type="button" aria-label="Close">×</button></header><p id="galn" data-t="text" hidden>No model by that name.</p><div id="groups"></div></dialog>
+<dialog id="show" aria-labelledby="showh">
+  <header><h2 id="showh"></h2><div id="tabs"><button id="tabp" data-t="text" type="button">Pictures</button><button id="tabf" data-t="text" type="button">Film</button></div><button id="showx" data-t="aria-label" class="x" type="button" aria-label="Close">×</button></header>
+  <div id="stage"><img id="pic" alt=""><video id="film" controls playsinline preload="metadata" hidden></video><button id="picp" data-t="aria-label" type="button" aria-label="Previous picture"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2L2 10L10 18"/></svg></button><button id="picn" data-t="aria-label" type="button" aria-label="Next picture"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2L10 10L2 18"/></svg></button></div>
+  <footer><div id="caps"><p><b id="capt"></b> <span id="capc"></span></p><p id="capn"></p><div id="chap" hidden></div></div><div id="acts"><button id="goto" data-t="text" type="button" hidden>Go there in the model</button><a id="save" download></a></div></footer>
+</dialog>
 
 <nav id="decks" aria-label="Lift off the decks"></nav>
 
@@ -32,6 +43,11 @@
   <label for="q" id="ql" data-t="text" class="sr">Find a place or a person</label>
   <input id="q" data-t="placeholder" type="search" placeholder="Find a place or a person" autocomplete="off">
   <div id="list"></div>
+</section>
+
+<section id="hunt" aria-labelledby="hunth" hidden>
+  <header><h2 id="hunth" data-t="text">Find them</h2><button id="huntx" data-t="aria-label" class="x" type="button" aria-label="Close">×</button></header>
+  <p id="huntn" role="status"></p><p id="huntp" data-t="text">They are all somewhere in this model. Zoom in and click them.</p><ul id="huntl"></ul><button id="huntg" data-t="text" type="button" hidden>Play again</button>
 </section>
 
 <div id="tip" role="status"></div>
@@ -47,7 +63,7 @@
   <div id="btns"><button id="places" data-t="text" aria-expanded="false" aria-controls="find">Places</button><button id="night" data-t="text" aria-pressed="false">Night</button><button id="pause" data-t="text" aria-pressed="false">Pause</button><button id="tour">Take the tour</button></div>
 </footer>
 
-<div id="load"><div><h2 id="loadh">Cutaway models</h2><p id="loadt">Fetching the drawings</p><progress id="loadp" max="100" value="3"></progress></div></div>
+<div id="load"><div><h2 id="loadh">Cutaway models</h2><p id="loadt">Fetching the drawings</p><progress id="loadp" max="100" value="3"></progress><button id="loadb" data-t="text" type="button" hidden>See the pictures and films instead</button></div></div>
 <script type="module" src="js/app.js"></script>
 </body>
 </html>
