@@ -619,7 +619,7 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
   if (tool === 'net') P(11, c4, () => { b.bar([hx, .7, -.1], [hx, 1.35, .75], .012, '#a07a48'); b.tor(.15, .01, hx, 1.47, .9, '#8a9196', { seg: 11, ts: 3, rx: -.7 }); b.cyl(.14, .02, .26, hx, 1.2, .95, '#e8e4da', { seg: 8, open: 1 }); });
   if (tool === 'crate') P(13, c4, () => { b.box(.42, .27, .3, 0, .96, .34, '#b98d55'); b.box(.43, .035, .31, 0, 1.0, .34, '#9a7240'); b.box(.43, .035, .31, 0, 1.15, .34, '#9a7240'); });
   if (tool === 'dogs') P(14, c4, () => { for (const [x, z, c] of [[.5, .7, '#6d4a2a'], [.15, 1.0, '#e9e2d2']]) { b.box(.13, .15, .38, x, .2, z, c); b.box(.11, .13, .15, x, .34, z + .24, c); for (const q of [-.13, .13]) b.box(.12, .22, .04, x, 0, z + q, c); b.bar([x, .4, z + .15], [.2, .88, .15], .006, '#33231a'); } });
-  if (!extra && ['none', 'bun', 'long', 'bob', 'flat', 'fedora', 'straw'].includes(hat) && !robe) for (let i = 0; i < b.x.length / 2; i++) if (b.x[i * 2 + 1] === 0) b.m[i * 3 + 2] = 1;
+  if (!extra && ['none', 'bun', 'long', 'bob', 'flat', 'fedora', 'straw'].includes(hat) && !robe) for (let i = 0; i < b.x.length / 2; i++) if (b.x[i * 2 + 1] === 0) b.m[i * 3 + 2] += 1 - b.m[i * 3 + 2] % 2;
   return b.geo();
 }
 // what you only see when you are right next to somebody: a face, fingers, seams, folds, buttons and shoes

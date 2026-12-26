@@ -236,7 +236,7 @@ function update(dt) {
   if (fly) { fly.k = Math.min(1, fly.k + dt / fly.sec); const k = ez(fly.k); cam.position.lerpVectors(fly.a, fly.b, k); ctl.target.lerpVectors(fly.ta, fly.tb, k); cam.position.addScaledVector(V(0, .35, 1), Math.sin(k * Math.PI) * Math.min(28, fly.ta.distanceTo(fly.tb) * .22)); if (fly.k >= 1) fly = null; }
   if (S.follow) { const q = posOf(S.follow, S.t); q.y += .95 + sheer(q.x, q.y); if (fly) fly.tb.copy(q); else { const d = q.sub(ctl.target).multiplyScalar(1 - Math.exp(-6 * dt)); ctl.target.add(d); cam.position.add(d); } }
   const Bd = M.bounds; ctl.target.x = clamp(ctl.target.x, -Bd.x, Bd.x); ctl.target.y = clamp(ctl.target.y, Bd.y0, Bd.y1); ctl.target.z = clamp(ctl.target.z, -Bd.z, Bd.z); ctl.update(); if (cam.position.y < Bd.y0 - 1) cam.position.y = Bd.y0 - 1;
-  const dist = cam.position.distanceTo(ctl.target); root.classList.toggle('near', dist < (D.nearAt || 130)); cam.near = clamp(dist * .04, .12, 8); cam.far = 2600; cam.updateProjectionMatrix();
+  const dist = cam.position.distanceTo(ctl.target); root.classList.toggle('near', dist < (D.nearAt || 130)); cam.near = clamp(dist * .05, .14, 60); cam.far = 2600; cam.updateProjectionMatrix();
   { const c = cam.position, W = D.world, wet = W.draft && Math.abs(c.x) < W.x - 1 && c.z > W.z + 1 && c.z < E.uSeaF.value && c.y < W.draft - .2; post.mOut.uniforms.uWet.value = wet ? 1 : 0; post.mOut.uniforms.uNight.value = n; }
   // only draw what can be seen
   const zc = U.uCut.value, xa = U.uX0.value, xb = U.uX1.value, gone = g => g.z0 > zc && g.x0 > xa && g.x1 < xb;   // lies wholly in the part that is cut away

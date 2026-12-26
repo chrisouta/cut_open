@@ -299,6 +299,7 @@ export function patch(mat, o = {}) {
       varying vec3 vF; varying vec3 vN2; varying vec3 vMt;
       ${o.kit ? 'attribute vec3 aM;varying vec3 vLp;varying vec3 vLn;' : ''}
       ${o.surface ? 'attribute vec3 iS;attribute vec3 iA;attribute vec3 iB;attribute vec3 iP;varying vec3 vA;varying vec3 vB;varying vec2 vQ;varying vec2 vSz;varying float vPat;varying float vCapK;varying vec2 vTh;' : ''}
+      ${o.kit || o.surface ? '' : 'attribute float aR;'}
       ${o.vHead || ''}`);
     if (o.vNormal) v = v.replace('#include <beginnormal_vertex>', o.vNormal);
     if (o.vBegin) v = v.replace('#include <begin_vertex>', o.vBegin);
@@ -308,7 +309,7 @@ export function patch(mat, o = {}) {
         vColor=color;
       #endif
       #ifdef USE_INSTANCING_COLOR
-        vColor=mix(vColor,vColor*instanceColor,aM.z);
+        vColor=mix(vColor,vColor*instanceColor,mod(aM.z,2.));
       #endif`);
     v = v.replace('#include <project_vertex>', `
       vec4 wp4=vec4(transformed,1.);
@@ -333,6 +334,9 @@ export function patch(mat, o = {}) {
       wp4.y+=sheerF(vF);
       vec4 mvPosition=viewMatrix*wp4;
       gl_Position=projectionMatrix*mvPosition;
+      {float zr=${o.kit ? 'floor(aM.z*.5)' : o.surface ? '5.+clamp(floor(log2(max(iS.x*iS.y,max(iS.y*iS.z,iS.x*iS.z)))*.5),0.,4.)+.5*step(.5,fract(dot(instanceMatrix[3].xyz,vec3(.713,.377,.531))))' : `${(o.layer ?? 10).toFixed(1)}+aR`};
+      ${o.cap === false || o.noclip ? '' : 'if(dot(vN2,wp4.xyz-cameraPosition)>0.)zr-=5.;'}
+      gl_Position.z+=zr*4.8e-7*gl_Position.w;}   // which of two surfaces in one plane is in front, see layer() in kit.js; the inside of a cut solid comes before what it touches
       ${o.cull || o.cullR ? 'if(gone) gl_Position=vec4(2.,2.,2.,1.);' : ''}
       ${o.vEnd || ''}`);
     v = v.replace('#include <worldpos_vertex>', `

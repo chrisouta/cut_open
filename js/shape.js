@@ -5,7 +5,8 @@ import { hb, patch, GLSL_COMMON, U, lerp, rnd } from './core.js';
 
 const PI = Math.PI;
 export const ease = s => .5 - .5 * Math.cos(PI * s);
-export function mesh(g, mat, scene, o = {}) { const m = new THREE.Mesh(g, mat); m.customDepthMaterial = depthMesh; m.castShadow = o.shadow !== false; m.receiveShadow = true; stats.tris += (g.index ? g.index.count : g.attributes.position.count) / 3; if (scene) scene.add(m); return m; }
+let nth = 0;   // meshes that share a plane take turns too, see layer() in kit.js
+export function mesh(g, mat, scene, o = {}) { if (!g.attributes.aR && !g.attributes.aM) g.setAttribute('aR', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(o.layer ?? nth++ % 4), 1)); const m = new THREE.Mesh(g, mat); m.customDepthMaterial = depthMesh; m.castShadow = o.shadow !== false; m.receiveShadow = true; stats.tris += (g.index ? g.index.count : g.attributes.position.count) / 3; if (scene) scene.add(m); return m; }
 export function gridMesh(P, nu, nv, flip, mat, scene) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
   const I = []; for (let j = 0; j < nv - 1; j++) for (let i = 0; i < nu - 1; i++) { const a = j * nu + i, b = a + 1, c = a + nu, d = c + 1; flip ? I.push(a, b, d, a, d, c) : I.push(a, d, b, a, c, d); }
@@ -82,5 +83,5 @@ export const railRun = (x0, z0, x1, z1, y, name = 'lifeline', len = 2) => { cons
 export const railCurve = (xa, xb, y, w, skip = () => false) => { for (const s of [-1, 1]) for (let x = xa; x < xb - .01; x += 2) { const e = Math.min(xb, x + 2); if (!skip((x + e) / 2)) railRun(x, s * w(x), e, s * w(e), y); } };
 export const railAround = (pts, y) => { for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; railRun(p[0], p[1], q[0], q[1], y); } };
 // a prop as a mesh of its own, so that it can move
-export function mover(scene, name, tint = '#fff', o = {}) { _c.set(tint); const { r, g, b } = _c; return one(scene, k => { shapeOf(name)(k); for (let i = 0; i < k.m.length; i += 3) if (k.m[i + 2]) { k.c[i] *= r; k.c[i + 1] *= g; k.c[i + 2] *= b; } }, { mat: o.mat || matOut, ...o }); }
+export function mover(scene, name, tint = '#fff', o = {}) { _c.set(tint); const { r, g, b } = _c; return one(scene, k => { shapeOf(name)(k); for (let i = 0; i < k.m.length; i += 3) if (k.m[i + 2] % 2) { k.c[i] *= r; k.c[i + 1] *= g; k.c[i + 2] *= b; } }, { mat: o.mat || matOut, ...o }); }
 export { patch };

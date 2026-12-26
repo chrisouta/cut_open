@@ -12,6 +12,9 @@ const unitBox = new THREE.BoxGeometry(1, 1, 1);
 const cache = {};
 const cached = (k, f) => cache[k] || (cache[k] = f());
 
+// Parts that share a plane would flicker as the camera moves, so every part has a place in a fixed order, 0 (in front) to 5: the big ones give way
+// to the small ones, neighbours of one size take turns. The shader in core.js turns it into a few steps of depth. Kept in aM.z, with the tint.
+const layer = (size, k) => Math.max(0, Math.min(4, Math.round(Math.log2(size + .01)))) + (k & 1);
 export class B {
   constructor() { this.p = []; this.n = []; this.c = []; this.m = []; this.i = []; this.t = 0; this.x = []; this.bb = []; }
   // o: rx ry rz (rotation), metal, glow, tint (takes the instance colour)
@@ -22,7 +25,7 @@ export class B {
   }
   addM(g, col, m, o = {}) {
     _n.getNormalMatrix(m); _c.set(col);
-    const P = g.attributes.position, N = g.attributes.normal, base = this.p.length / 3, q = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
+    const P = g.attributes.position, N = g.attributes.normal, base = this.p.length / 3, q = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9], at = this.m.length;
     for (let i = 0; i < P.count; i++) {
       _v.fromBufferAttribute(P, i).applyMatrix4(m); this.p.push(_v.x, _v.y, _v.z);
       if (_v.x < q[0]) q[0] = _v.x; if (_v.y < q[1]) q[1] = _v.y; if (_v.z < q[2]) q[2] = _v.z; if (_v.x > q[3]) q[3] = _v.x; if (_v.y > q[4]) q[4] = _v.y; if (_v.z > q[5]) q[5] = _v.z;
@@ -30,6 +33,7 @@ export class B {
       this.c.push(_c.r, _c.g, _c.b); this.m.push(o.metal || 0, o.glow || 0, o.tint ? 1 : 0);
       if (this.extra) this.x.push(...this.extra);
     }
+    const lv = layer(Math.max(q[3] - q[0], q[4] - q[1], q[5] - q[2]), this.bb.length); if (lv) for (let i = at + 2; i < this.m.length; i += 3) this.m[i] += 2 * lv;
     if (g.index) for (let i = 0; i < g.index.count; i++) this.i.push(base + g.index.getX(i));
     else for (let i = 0; i < P.count; i++) this.i.push(base + i);
     if (o.line) { const [a, c, r] = o.line, n = Math.max(1, Math.ceil(Math.max(Math.abs(a[0] - c[0]), Math.abs(a[1] - c[1]), Math.abs(a[2] - c[2])))); for (let i = 0; i < n; i++) { const e = [], h = []; for (let k = 0; k < 3; k++) { const u = a[k] + (c[k] - a[k]) * i / n, w = a[k] + (c[k] - a[k]) * (i + 1) / n; e.push(Math.min(u, w) - r); h.push(Math.max(u, w) + r); } this.bb.push([...e, ...h]); } }
