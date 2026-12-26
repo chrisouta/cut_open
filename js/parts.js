@@ -1,0 +1,74 @@
+// Big parts that several of the newer models share: hulls, lattice girders, towers, things that run along a track or a belt.
+import * as THREE from 'three';
+import { one, matOut, matKit } from './kit.js';
+import { patch, lerp, clamp, rr } from './core.js';
+import { poly, mover } from './shape.js';
+import { moving } from './navy.js';
+import { ROLE } from './people.js';
+const PI = Math.PI, H = PI / 2, ME = { metal: .7 }, DK = '#23272c';
+const MED = ['#e3b390', '#d49f7c', '#c98f6c', '#dba987', '#b57a55', '#8a5a3e'], MEH = ['#2b1d14', '#1b1613', '#4a3018', '#8a5a2a', '#777069'];
+Object.assign(ROLE, {   // people any place can use
+  gvis: ['Visitor', 'guest', 'man', ['none', 'long', 'cap', 'bob', 'bun', 'none'], ['', 'pack', '', 'scarf'], ['#c25b4e', '#4f7f8f', '#e0b24a', '#6a8a5a', '#7a6a9a', '#d8d5cc', '#3e5a74'], ['#33485a', '#5a5046', '#3a3f4a'], ['#c25b4e', '#33485a'], MED, MEH],
+  gkid: ['Child', 'guest', 'kid', ['none', 'cap', 'bob', 'none'], ['', 'pack'], ['#e84a5a', '#4a8ae0', '#e0c040', '#4ab07a', '#e88a3a'], ['#33485a', '#5a3f6a'], ['#e84a5a', '#4a8ae0'], MED, MEH],
+  gwor: ['Worker', 'staff', 'man', ['hard', 'helmet', 'cap', 'none'], 'hivis', ['#ee7a1f', '#c7d42a', '#2f6a9a'], ['#2f3d5a', '#3a3f4a'], ['#f4f1e8', '#e9c63a'], MED, MEH],
+  geng: ['Engineer', 'staff', 'man', ['none', 'bun', 'hard'], 'shirt', ['#dfe6ea', '#c9d8e6', '#8aa07a'], ['#3a3f4a', '#33456b'], ['#f4f1e8'], MED, MEH],
+  gcoo: ['Cook', 'staff', 'man', ['toque', 'cloth', 'toque'], 'apron', ['#f4f1e8'], ['#4a5058', '#33383d'], ['#fff'], MED, MEH],
+  ggua: ['Guard', 'staff', 'man', ['peak', 'cap'], 'belt', ['#2b3550', '#23262e'], ['#1f2636'], ['#2b3550'], MED, MEH],
+  gcle: ['Cleaner', 'staff', 'man', ['none', 'bun', 'cap'], 'apron', ['#5a9a9a', '#6a8ab0'], ['#33404e'], ['#5a9a9a'], MED, MEH],
+  gsci: ['Scientist', 'staff', 'man', ['none', 'bun', 'bob', 'none'], '', ['#f4f6f6', '#e8eef0'], ['#3a4a5a', '#5a5046'], ['#fff'], MED, MEH],
+  gdoc: ['Doctor', 'staff', 'man', ['none', 'bun'], 'shirt', ['#f4f6f6', '#a8d0c8'], ['#3a6a7a'], ['#fff'], MED, MEH],
+  ggar: ['Gardener', 'staff', 'man', ['straw', 'wide', 'none'], 'apron', ['#6aa85a', '#8a9a4a'], ['#5a4a3a'], ['#e8d08a'], MED, MEH],
+  gwai: ['Waiter', 'staff', 'man', ['none', 'bun'], 'apron', ['#23262a', '#f4f1e8'], ['#23262a'], ['#fff'], MED, MEH],
+  gmus: ['Musician', 'staff', 'man', ['none', 'bun', 'fedora'], 'shirt', ['#1c1e24', '#5a2a3a'], ['#1c1e24'], ['#23262a'], MED, MEH]
+});
+// kept whole wherever the cut is
+export const matKeep = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .82 }), { kit: 1, noclip: 1, cap: false });
+export const keep = (a, f, o = {}) => { const m = one(a.s, f, { mat: matKeep, ...o }); m.frustumCulled = false; return m; };
+
+// a lattice girder from p to q: four chords w apart and h high, with bracing
+export function truss(b, p, q, w, h, col, o = {}) {
+  const d = new THREE.Vector3(q[0] - p[0], q[1] - p[1], q[2] - p[2]), L = d.length(), u = d.clone().normalize(), up = Math.abs(u.y) > .9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0), s = new THREE.Vector3().crossVectors(u, up).normalize(), v = new THREE.Vector3().crossVectors(s, u).normalize(), n = Math.max(1, Math.round(L / (o.bay || Math.max(w, h) * 1.1))), r = o.r || .08, r2 = o.r2 || r * .6;
+  const at = (k, i, j) => [p[0] + d.x * k + s.x * i * w / 2 + v.x * j * h / 2, p[1] + d.y * k + s.y * i * w / 2 + v.y * j * h / 2, p[2] + d.z * k + s.z * i * w / 2 + v.z * j * h / 2];
+  const C = o.flat ? [[0, -1], [0, 1]] : [[-1, -1], [1, -1], [1, 1], [-1, 1]]; for (const [i, j] of C) b.bar(at(0, i, j), at(1, i, j), r, col, { seg: o.seg || 5 });
+  for (let k = 0; k < n; k++) { const m = C.length; for (let c = 0; c < (m === 2 ? 1 : 4); c++) { const A = C[c], B = C[(c + 1) % m], z = (k + c) % 2; b.bar(at(k / n, ...(z ? A : B)), at((k + 1) / n, ...(z ? B : A)), r2, col, { seg: 4 }); if (o.posts !== 0) b.bar(at(k / n, ...A), at(k / n, ...B), r2, col, { seg: 4 }); } }
+}
+// a round tower with rings of windows and a pointed roof
+export function tower(b, x, z, r, y0, y1, col, o = {}) {
+  const sg = o.seg || 18; b.cyl(o.r2 ?? r, r, y1 - y0, x, y0, z, col, { seg: sg }); if (o.band) for (const y of [y0 + .1, y1 - .5]) b.cyl(r + .16, r + .16, .4, x, y, z, o.band, { seg: sg }); if (o.crown) { b.cyl(r + .5, r + .1, .8, x, y1, z, col, { seg: sg }); const n = Math.round(r * 4); for (let i = 0; i < n; i += 1) b.box(.55, .8, .4, x + Math.sin(i / n * PI * 2) * (r + .3), y1 + .8, z + Math.cos(i / n * PI * 2) * (r + .3), col, { ry: i / n * PI * 2 }); }
+  if (o.roof) { b.cyl(0, r + .7, o.rh || r * 2, x, y1 + (o.crown ? .8 : 0), z, o.roof, { seg: sg }); b.cyl(.04, .05, 1.2, x, y1 + (o.rh || r * 2), z, '#d8a84a', ME); b.sph(.18, x, y1 + (o.rh || r * 2) + 1.2, z, '#d8a84a', ME); }
+  if (o.win) for (let y = y0 + 2; y < y1 - 1.6; y += o.step || 3.4) for (let i = 0; i < (o.nw || 5); i++) { const q = i * PI * 2 / (o.nw || 5) + y * .7, k = lerp(r, o.r2 ?? r, (y - y0) / (y1 - y0)); b.box(.7, 1.2, .2, x + Math.sin(q) * k, y, z + Math.cos(q) * k, (i * 3 + Math.round(y)) % 4 ? o.win : '#ffd98a', { ry: q, glow: (i * 3 + Math.round(y)) % 4 ? .1 : .9 }); }
+}
+export function gearwheel(b, r, n, w, x, y, z, col, o = {}) { b.cyl(r * .92, r * .92, w, x, y, z, col, { rx: H, mid: 1, seg: 28, ...ME }); for (let i = 0; i < n; i++) { const q = i * PI * 2 / n; b.box(r * PI * .95 / n, r * .2, w, x + Math.cos(q) * r, y + Math.sin(q) * r - r * .1, z, col, { rz: q + H, ...ME }); } b.cyl(r * .16, r * .16, w * 1.8, x, y, z, o.hub || '#6a5a3a', { rx: H, mid: 1, seg: 12, ...ME }); if (o.holes !== 0) for (let i = 0; i < 5; i++) b.cyl(r * .17, r * .17, w * 1.04, x + Math.cos(i * 1.257) * r * .55, y + Math.sin(i * 1.257) * r * .55, z, o.dark || '#3a2f24', { rx: H, mid: 1, seg: 10 }); }
+
+// a ship's hull as a closed shell: half breadth from form(u, v) with u 0 (stern) to 1 (bow) and v 0 (keel) to 1 (deck)
+export function hull(b, h) {
+  const { x0, x1, y0, y1, hw, nu = 44, nv = 7, t = .35 } = h, form = h.form || ((u, v) => Math.pow(clamp(1 - Math.pow(clamp((u - .72) / (.28 + .02 * v), 0, 1), 2.1), 0, 1), .8) * Math.pow(clamp(1 - Math.pow(clamp((.16 - u) / .18, 0, 1), 2.4) * (1 - v * .55), 0, 1), .7) * Math.pow(clamp(v * 6 + .12, 0, 1), .45));
+  const rk = h.rake ?? 0, P = (i, j, s, k) => { const u = i / nu, v = j / nv, y = lerp(y0, y1, v) + (h.sheer ? h.sheer * Math.pow(Math.abs(u - .45) * 2, 2.4) * v : 0); return [lerp(x0, x1, u) + rk * v * Math.pow(u, 6), y + (k ? (j ? 0 : t) : 0), s * Math.max(.02, form(u, v) * hw - (k ? t : 0))]; };
+  const col = (v, k) => k ? (h.inner || '#8a9296') : typeof h.col === 'function' ? h.col(v) : h.col; const mid = [(x0 + x1) / 2, 0, 0];
+  for (const s of [-1, 1]) for (let i = 0; i < nu; i++) { for (let j = 0; j < nv; j++) { poly(b, [P(i, j, s, 0), P(i + 1, j, s, 0), P(i + 1, j + 1, s, 0), P(i, j + 1, s, 0)], col(j / nv, 0), [mid[0], (y0 + y1) / 2, 0]); const q = [P(i, j, s, 1), P(i + 1, j, s, 1), P(i + 1, j + 1, s, 1), P(i, j + 1, s, 1)], c = q.reduce((m, p) => [m[0] + p[0] / 4, m[1] + p[1] / 4, m[2] + p[2] / 4], [0, 0, 0]); poly(b, q, col(0, 1), [c[0], c[1], c[2] + s * 9]); } poly(b, [P(i, nv, s, 0), P(i + 1, nv, s, 0), P(i + 1, nv, s, 1), P(i, nv, s, 1)], h.rail || col(1, 0), [lerp(x0, x1, i / nu), y0 - 99, 0]); }
+  for (let i = 0; i < nu; i++) { poly(b, [P(i, 0, 1, 0), P(i + 1, 0, 1, 0), P(i + 1, 0, -1, 0), P(i, 0, -1, 0)], col(0, 0), [mid[0], y1 + 50, 0]); }
+  return { hb: (x, v = 1) => form(clamp((x - x0) / (x1 - x0), 0, 1), v) * hw - t };
+}
+// a deck that follows the hull
+export function deckOf(b, H2, x0, x1, y, v, col, o = {}) { const n = Math.max(2, Math.round((x1 - x0) / 3)); for (let i = 0; i < n; i++) { const xa = lerp(x0, x1, i / n), xb = lerp(x0, x1, (i + 1) / n), za = Math.max(.05, H2.hb(xa, v)), zb = Math.max(.05, H2.hb(xb, v)); for (const [yy, c] of [[y, 1], [y - (o.t || .2), -1]]) poly(b, [[xa, yy, -za], [xb, yy, -zb], [xb, yy, zb], [xa, yy, za]], c > 0 ? (Array.isArray(col) ? col[i % col.length] : col) : (o.under || '#6a7276'), [(xa + xb) / 2, yy - c * 60, 0]); } }
+
+// something that follows a closed or open line of points; n of them, v metres a second
+export function ride(a, what, pts, o = {}) {
+  const c = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(...p)), !o.open, 'catmullrom', o.tension ?? .5), L = c.getLength(), n = o.n || 1, list = [], p = new THREE.Vector3(), q = new THREE.Vector3(); c.arcLengthDivisions = Math.min(1200, pts.length * 40); c.updateArcLengths();
+  for (let i = 0; i < n; i++) { const w = Array.isArray(what) ? what[i % what.length] : what, m = typeof w === 'function' ? one(a.s, b => w(b, i), { mat: o.mat || matKeep }) : mover(a.s, w, Array.isArray(o.tint) ? o.tint[i % o.tint.length] : o.tint || '#fff', { mat: o.mat || matKeep }); m.frustumCulled = false; m.rotation.order = 'YXZ'; list.push(m); }
+  moving.push(t => { const s = o.speed ? o.speed(t) : t * (o.v || 4) / L; list.forEach((m, i) => { let u = ((s - (o.gap ? i * o.gap / L : i / n)) % 1 + 1) % 1; if (o.back) u = 1 - Math.abs(u * 2 - 1); c.getPointAt(u, p); m.position.set(p.x, p.y + (o.dy || 0), p.z); if (o.turn !== 0) { c.getPointAt(o.open ? Math.min(1, u + .002) : (u + .002) % 1, q); const dx = q.x - p.x, dy = q.y - p.y, dz = q.z - p.z, h = Math.hypot(dx, dz); if (h + Math.abs(dy) > 1e-5) { m.rotation.y = Math.atan2(-dz, dx) + (o.back && ((s * 2) % 2 + 2) % 2 > 1 ? 0 : 0); m.rotation.z = Math.atan2(dy, h) * (o.pitch ?? 1); } } if (o.open && !o.back) m.visible = u > .004 && u < .996; }); }); return { curve: c, list };
+}
+// the track itself: rails and sleepers along the same line
+export function track(b, curve, o = {}) {
+  const n = o.n || Math.round(curve.getLength() / 1.2), g = (o.gauge || 1.1) / 2, up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(); let pl = null;
+  for (let i = 0; i <= n; i++) { const u = i / n, p = curve.getPointAt(Math.min(1, u)), t = curve.getTangentAt(Math.min(1, u)); s.crossVectors(t, up); if (s.length() < .05) s.set(0, 0, 1); s.normalize(); const L = [p.x + s.x * g, p.y, p.z + s.z * g], R = [p.x - s.x * g, p.y, p.z - s.z * g]; if (pl) { b.bar(pl[0], L, o.r || .07, o.col || '#c0392b', { seg: 5 }); b.bar(pl[1], R, o.r || .07, o.col || '#c0392b', { seg: 5 }); } if (o.tie !== 0) b.bar(L, R, .05, o.tie || '#e8e4da', { seg: 4 }); if (o.post && i % o.post === 0 && p.y - (o.floor || 0) > 1) b.bar([p.x, o.floor || 0, p.z], [p.x, p.y - .1, p.z], .12, o.pc || '#f1ede2', { seg: 6 }); pl = [L, R]; }
+}
+// things on a belt from x0 to x1, coming round again
+export function belt(a, list, x0, x1, y, z, o = {}) {
+  const n = o.n || Math.max(1, Math.round(Math.abs(x1 - x0) / (o.gap || 3))), L = Math.abs(x1 - x0), d = Math.sign(x1 - x0), ms = [];
+  if (o.table !== 0) a.build(b => { const w = o.w || 1, cx = (x0 + x1) / 2; b.box(L, .12, w, cx, y - .16, z, o.col || '#33383d'); for (const e of [-1, 1]) b.box(L, .16, .08, cx, y - .16, z + e * (w / 2 + .04), o.edge || '#8f979d', ME); const k = Math.max(2, Math.round(L / 2.4)); for (let i = 0; i < k; i++) for (const e of [-1, 1]) if (y - .2 > (o.floor ?? -1e9)) b.box(.1, y - .16 - (o.floor ?? y - 1), .1, lerp(x0, x1, (i + .5) / k), o.floor ?? y - 1, z + e * w * .4, '#6a7278'); });
+  for (let i = 0; i < n; i++) { const w = list[i % list.length], m = typeof w === 'function' ? one(a.s, b => w(b, i), { mat: matKit }) : mover(a.s, w, Array.isArray(o.tint) ? o.tint[i % o.tint.length] : o.tint || '#fff', { mat: matKit }); m.frustumCulled = false; if (o.k) m.scale.setScalar(o.k); if (o.ry) m.rotation.y = o.ry; ms.push(m); }
+  moving.push(t => { ms.forEach((m, i) => { const step = o.step ? Math.floor(t * (o.v || 1) / o.step) * o.step + Math.min(1, ((t * (o.v || 1) / o.step) % 1) * 3) * o.step : t * (o.v || 1), u = ((step / L + i / n) % 1 + 1) % 1; m.position.set(x0 + d * u * L, y + (o.lift ? o.lift(u) : 0), z); m.visible = u > .01 && u < .99; o.each?.(m, u, i, t); }); }); return ms;
+}
+// something that swings, turns or bobs: f(mesh, t)
+export const spin = (a, f, build, o = {}) => { const m = one(a.s, build, { mat: o.mat || matKeep }); m.frustumCulled = false; if (o.at) m.position.set(...o.at); moving.push(t => f(m, t)); return m; };

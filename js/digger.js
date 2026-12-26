@@ -107,6 +107,8 @@ export function slope(name, x0, y0, x1, y1, h, o = {}) {
   rooms.push({ deck: '', x0: Math.min(x0, x1), x1: Math.max(x0, x1), z0: z[0], z1: z[1], y: my, h: Math.abs(y1 - y0) + h, name, open: 1 });
 }
 
+// hands the digger a set of tools directly, for a model that is dug and built with it from the start
+export const useC = c => { C = c; DUG.length = 0; };
 // opens the digger for one model
 export const dig = (f, title = 'Deeper down') => c => { C = c; DUG.length = 0; DUG.title = title; c.zone = 'M'; if (NOW.G) f(c); };
 

@@ -57,7 +57,12 @@ const LIST = [
   ['deep', 'Sea-floor town', 'Sea-floor town', 'M0 22V16H4A9 9 0 0 1 20 16H22A11 11 0 0 1 44 16H46A8 8 0 0 1 60 16H64V22ZM28 -6H42L39 -2H30Z', () => import('./deep.js')],
   ['haunted', 'Haunted hotel', 'Haunted hotel', 'M4 22V6L10 -5L16 6V9H20V3L40 -1L58 5V22H44V14H38V22ZM22 11V15H27V11ZM47 8V12H52V8Z', () => import('./haunted.js')],
   ['volcano', 'Volcano lair', 'Volcano lair', 'M2 21L20 6L25 9L28 8L31 9L36 6L56 21Z', () => import('./volcano.js')],
-  ['santa', 'Santa’s workshop', 'Santa’s workshop', 'M4 21V11L14 4L24 11V13H34V9L43 3L52 9V13H56V21Z', () => import('./santa.js')]
+  ['santa', 'Santa’s workshop', 'Santa’s workshop', 'M4 21V11L14 4L24 11V13H34V9L43 3L52 9V13H56V21Z', () => import('./santa.js')],
+  ['tulou', 'Round Tulou village', 'Tulou village', 'M3 21V9L1 9 8 3H14L20 8V7L30 3 40 7V8L46 3H52L59 9 57 9V21H46V11H40V13H20V11H14V21Z', () => import('./tulou.js')],
+  ['undercity', 'Underground city', 'Underground city', 'M2 10 8 1 13 10ZM15 10 23 -3 30 10ZM33 10 39 2 45 10ZM47 10 53 -1 58 10ZM4 12H22V15H4ZM26 12H44V15H26ZM10 17H34V20H10ZM38 17H56V20H38Z', () => import('./undercity.js')],
+  ['port', 'Container port', 'Container port', 'M2 14H8V6H14V12H18V9H24V6H30V9H36V7H42V10H48V14H59L55 21H6ZM20 5V0H46V1.4H40V5H38V1.4H24V5Z', () => import('./port.js')],
+  ['canal', 'Ship canal locks', 'Canal locks', 'M2 18H18V13H33V8H48V3H59V21H2ZM8 17V13H10V11H13V13H16V17Z', () => import('./canal.js')],
+  ['carworks', 'Car factory', 'Car factory', 'M3 21V9L10 5V9L17 5V9L24 5V9L31 5V9L38 5V9H40V1H43V9H57V21ZM46 18H55V15L53 12H48L46 15Z', () => import('./carworks.js')]
 ];
 let D = null, cur = null, world = null, PL = [], TOUR = [], ALL = [], DECKS = [];
 
@@ -156,7 +161,7 @@ const setNight = v => { S.night = v; $('night').setAttribute('aria-pressed', v);
 const setPause = v => { S.paused = v; $('pause').setAttribute('aria-pressed', v); };
 let nightWas = null; $('night').addEventListener('click', () => { nightWas = null; setNight(!S.night); }); $('pause').addEventListener('click', () => setPause(!S.paused));
 setNight(S.night); setPause(S.paused);
-const GROUPS = [['Ships', ['titanic', 'junk', 'victory', 'yamato', 'iowa', 'nimitz', 'ohio', 'cruise', 'river']], ['Ancient and medieval', ['pyramid', 'colosseum', 'castle', 'cathedral', 'mont', 'himeji']], ['Buildings', ['empire-state', 'opera', 'kowloon', 'tube', 'terminal', 'airport', 'stadium', 'museum', 'aquarium', 'hospital']], ['On rails, in the air and in space', ['ice', 'jumbo', 'akron', 'saturn-v', 'station', 'moonbase', 'starship']], ['Industry and science', ['hoover-dam', 'oil-platform', 'nuclear', 'mine', 'collider']], ['Just for fun', ['santa', 'volcano', 'deep', 'haunted', 'ski']]];
+const GROUPS = [['Ships', ['titanic', 'junk', 'victory', 'yamato', 'iowa', 'nimitz', 'ohio', 'cruise', 'river']], ['Ancient and medieval', ['pyramid', 'colosseum', 'castle', 'cathedral', 'mont', 'himeji', 'tulou', 'undercity']], ['Buildings', ['empire-state', 'opera', 'kowloon', 'tube', 'terminal', 'airport', 'stadium', 'museum', 'aquarium', 'hospital']], ['On rails, in the air and in space', ['ice', 'jumbo', 'akron', 'saturn-v', 'station', 'moonbase', 'starship']], ['Industry and science', ['hoover-dam', 'port', 'oil-platform', 'nuclear', 'mine', 'collider', 'canal', 'carworks']], ['Just for fun', ['santa', 'volcano', 'deep', 'haunted', 'ski']]];
 const ORDER = GROUPS.flatMap(g => g[1]), icon = p => `<svg viewBox="0 0 60 22" aria-hidden="true"><path d="${p}"/></svg>`, stepTo = d => open(ORDER[(ORDER.indexOf(cur) + d + ORDER.length) % ORDER.length]);
 $('groups').append(...GROUPS.map(([g, ids]) => { const s = document.createElement('section'), h = document.createElement('h3'), d = document.createElement('div'); h.dataset.en = g; d.append(...ids.map(id => { const [, name, , path] = LIST.find(l => l[0] === id), a = document.createElement('a'); a.href = '#' + id; a.id = 'm-' + id; a.innerHTML = icon(path) + '<span></span>'; a.lastChild.dataset.en = name; a.addEventListener('click', e => { e.preventDefault(); $('gallery').close(); open(id); }); return a; })); s.append(h, d); return s; }));
 $('all').addEventListener('click', () => { $('gallery').showModal(); $('m-' + cur)?.focus(); }); $('galx').addEventListener('click', () => $('gallery').close()); $('gallery').addEventListener('click', e => { if (e.target === $('gallery')) $('gallery').close(); });
