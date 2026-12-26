@@ -2,6 +2,7 @@
 // entirely in the vertex shader: the CPU only sends a position, a costume and an action.
 import * as THREE from 'three';
 import { B } from './kit.js';
+import { portrait, jacket, sleeves, legs, silhouette, headwear, creature } from './portrait.js';
 import { patch, rnd, rr, pick, sheer, U, hb, M } from './core.js';
 
 export const ACT = { idle: 0, walk: 1, sit: 2, shovel: 3, work: 4, eat: 5, carry: 6, swim: 7, sleep: 8, dance: 9,
@@ -51,7 +52,7 @@ export const ROLE = {
   instructor: ['Gymnasium instructor', 'crew', 'man', ['none'], '', ['#f6f4ec'], ['#f4f0e4'], ['#1a1a1a']],
   carpenter: ['Ship’s carpenter', 'crew', 'man', ['flat'], 'apron2', ['#7a6246'], ['#3f3a33'], ['#4d4235']],
   storekeeper: ['Storekeeper', 'crew', 'man', ['none', 'flat'], 'shirt', ['#6e6a5a'], ['#3a3833'], ['#4d4a42']],
-  swimmer: ['First-class swimmer', 'first', 'man', ['none'], '', ['#2f4a6d', '#8c3f4d'], ['#2f4a6d'], ['#1a1a1a']],
+  swimmer: ['First-class swimmer', 'first', 'man', ['none'], 'bather', ['#2f4a6d', '#8c3f4d'], ['#2f4a6d'], ['#1a1a1a']],
   player: ['Squash player', 'first', 'man', ['none'], '', ['#f6f4ec'], ['#f4f0e4'], ['#1a1a1a']],
   // ---- US Navy, 1945 ----
   gob: ['Seaman', 'crew', 'man', ['dixie', 'dixie', 'none'], '', ['#5f7ea3', '#6f8fb3', '#547294'], ['#2b3550', '#303b58'], ['#f4f1e8']],
@@ -547,49 +548,33 @@ function stringInstrument(b, P, fine, { cello, frame, place, scale, contact, bow
 function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lantern: 'lamp' }[tool] || tool;
   const b = new B(), sk = body === 'dress', w = body === 'woman' || sk, robe = body === 'robe', tun = body === 'tunic', kilt = body === 'kilt', up = kilt ? 2 : 0;
   const P = (part, slot, f) => { b.extra = [part, slot]; f(); };
-  const c4 = 4; if (fine) b.q = 2;
-  // A separate eyelid joint is also available on mobile at medium detail.
-  const face = hat !== 'helm' && !BEAST.has(hat);
-  const fz = hat === 'hood' || hat === 'veil' ? .044 : hat === 'scarf' ? .034 : 0;
-  if (!fine && face) {
-    P(12, c4, () => { for (const s of [-1, 1]) b.box(.017, .017, .009, s * .036, 1.618, .096 + fz, '#2f201e'); });
-    if (extra !== 'beard') P(1, c4, () => b.box(.042, .006, .01, 0, 1.559, .091 + fz, '#934d42'));
-  }
-  // head
-  P(1, 2, () => { b.sph(.1, 0, 1.615, .005, '#fff', { seg: 7, sy: 1.18 }); b.cyl(.045, .05, .1, 0, 1.45, 0, '#fff', { seg: 5 }); if (!fine && face) b.box(.021, .029, .028, 0, 1.59, .098 + fz, '#fff'); });
-  P(1, 5, () => { if (hat !== 'toque') b.sph(.111, 0, 1.661, -.014, '#fff', { seg: 8, half: 1, sy: hat === 'maid' ? .72 : .85 }); if (hat === 'long' || hat === 'bob') { b.sph(.117, 0, 1.63, -.025, '#fff', { seg: 7 }); b.box(.2, hat === 'long' ? .26 : .13, .07, 0, hat === 'long' ? 1.36 : 1.49, -.075, '#fff'); } else if (w || hat === 'bun') { b.sph(.115, 0, 1.63, -.03, '#fff', { seg: 7 }); if (hat === 'bun' || hat === 'none') b.sph(.06, 0, 1.71, -.07, '#fff', { seg: 6 }); } });
-  if (face && !w && !['toque', 'hood', 'veil', 'scarf', 'bun', 'long', 'bob'].includes(hat)) {
-    P(1, 5, () => b.sph(.104, 0, 1.627, -.035, '#fff', { seg: 7, sz: .79, sy: .86 }));
-  }
-  if (extra === 'beard') P(1, c4, () => {
-    b.sph(.077, 0, 1.532, .058, '#dedbd2', { seg: 7, sy: .85, sz: .78 });
-    for (const s of [-1, 1]) {
-      b.bar([s * .082, 1.599, .05], [s * .047, 1.536, .074], .026, '#e9e6de', { seg: 5 });
-      b.sph(.025, s * .029, 1.566, .108, '#faf8ee', { seg: 5, sx: 1.33, sy: .58, sz: .61, rz: -s * .28 });
-    }
-  });
+  const c4 = 4, beast = BEAST.has(hat);
+  const design = { w, sk, robe, tun, kilt, fine, beast, grip: grips[tool] || 0, tool };
+  portrait(b, P, hat, extra, design);
+  if (fine) b.q = 1.35;
+  headwear(b, P, hat, extra, fine);
   P(1, 3, () => {
     if (hat === 'top') { b.cyl(.105, .1, .19, 0, 1.69, 0, '#fff', { seg: 9 }); b.cyl(.165, .165, .015, 0, 1.685, 0, '#fff', { seg: 10 }); }
     if (hat === 'bowler') { b.sph(.115, 0, 1.69, 0, '#fff', { seg: 8, half: 1, sy: 1.05 }); b.cyl(.16, .16, .015, 0, 1.685, 0, '#fff', { seg: 10 }); }
-    if (hat === 'flat') { b.cyl(.12, .115, .05, 0, 1.69, .01, '#fff', { seg: 8, rx: .1 }); b.box(.15, .015, .08, 0, 1.685, .12, '#fff'); }
-    if (hat === 'peak') { b.cyl(.135, .11, .07, 0, 1.69, 0, '#fff', { seg: 9 }); b.box(.15, .012, .07, 0, 1.682, .125, '#fff'); }
+    if (hat === 'flat') { b.cyl(.12, .115, .05, 0, 1.69, .01, '#fff', { seg: 8, rx: .1 }); }
+    if (hat === 'peak') { b.cyl(.135, .11, .07, 0, 1.69, 0, '#fff', { seg: 9 }); }
     if (hat === 'sailor') { b.cyl(.13, .12, .045, 0, 1.7, 0, '#fff', { seg: 9 }); b.cyl(.11, .11, .04, 0, 1.67, 0, '#fff', { seg: 8 }); }
-    if (hat === 'toque') { b.cyl(.13, .1, .15, 0, 1.74, 0, '#fff', { seg: 8 }); b.cyl(.105, .105, .08, 0, 1.66, 0, '#fff', { seg: 8 }); }
+    if (hat === 'toque') { if (!fine) b.cyl(.13, .1, .15, 0, 1.74, 0, '#fff', { seg: 8 }); b.cyl(.105, .105, .08, 0, 1.66, 0, '#fff', { seg: 8 }); }
     if (hat === 'wide') { b.cyl(.25, .25, .02, 0, 1.71, -.01, '#fff', { seg: 12, rx: .08 }); b.cyl(.12, .14, .09, 0, 1.72, -.01, '#fff', { seg: 8 }); }
     if (hat === 'straw') { b.cyl(.185, .185, .014, 0, 1.69, 0, '#fff', { seg: 10 }); b.cyl(.11, .11, .08, 0, 1.695, 0, '#fff', { seg: 9 }); }
     if (hat === 'maid') { b.cyl(.1, .12, .05, 0, 1.71, .01, '#fff', { seg: 8 }); }
     if (hat === 'scarf') { b.sph(.122, 0, 1.625, -.02, '#fff', { seg: 7 }); b.box(.1, .12, .05, 0, 1.44, -.09, '#fff'); }
-    if (hat === 'helmet') { b.sph(.135, 0, 1.667, 0, '#fff', { seg: 9, half: 1, sy: .94 }); b.cyl(.152, .152, .015, 0, 1.661, 0, '#fff', { seg: 10 }); }
+    if (hat === 'helmet' || hat === 'hard') { b.sph(.135, 0, 1.667, 0, '#fff', { seg: 9, half: 1, sy: .94 }); b.cyl(.152, .152, .015, 0, 1.661, 0, '#fff', { seg: 10 }); }
     if (hat === 'cranial') { b.sph(.128, 0, 1.63, -.01, '#fff', { seg: 8, half: 1, sy: 1.08 }); for (const s of [-1, 1]) b.cyl(.05, .05, .05, s * .12, 1.6, 0, '#fff', { seg: 7, rz: Math.PI / 2, mid: 1 }); }
     if (hat === 'dixie') { b.cyl(.125, .115, .055, 0, 1.69, 0, '#fff', { seg: 9 }); b.sph(.1, 0, 1.73, 0, '#fff', { seg: 7, half: 1, sy: .5 }); }
     if (hat === 'fedora') { b.cyl(.175, .175, .014, 0, 1.69, .005, '#fff', { seg: 11 }); b.cyl(.09, .115, .1, 0, 1.7, 0, '#fff', { seg: 9 }); }
-    if (hat === 'cap') { b.sph(.116, 0, 1.655, 0, '#fff', { seg: 8, half: 1 }); b.box(.14, .012, .1, 0, 1.67, .13, '#fff'); }
-    if (hat === 'galea') { b.sph(.128, 0, 1.63, -.005, '#fff', { seg: 9, half: 1, sy: 1.1 }); b.cyl(.15, .17, .02, 0, 1.6, -.01, '#fff', { seg: 10 }); b.box(.16, .16, .02, 0, 1.5, .105, '#fff'); b.box(.03, .13, .28, 0, 1.75, -.01, '#fff'); }
-    if (hat === 'legion') { b.sph(.128, 0, 1.63, -.005, '#fff', { seg: 9, half: 1, sy: 1.1 }); b.box(.26, .02, .1, 0, 1.6, -.12, '#fff'); for (const s of [-1, 1]) b.box(.02, .13, .08, s * .115, 1.5, .03, '#fff'); }
+    if (hat === 'cap') { b.sph(.116, 0, 1.655, 0, '#fff', { seg: 8, half: 1 }); }
+    if (hat === 'galea') { b.sph(.128, 0, 1.651, -.005, '#fff', { seg: 9, half: 1, sy: 1.1 }); b.cyl(.15, .17, .02, 0, 1.6, -.01, '#fff', { seg: 10 }); b.box(.16, .16, .02, 0, 1.5, .105, '#fff'); b.box(.03, .13, .28, 0, 1.75, -.01, '#fff'); }
+    if (hat === 'legion') { b.sph(.128, 0, 1.651, -.005, '#fff', { seg: 9, half: 1, sy: 1.1 }); b.box(.26, .02, .1, 0, 1.6, -.12, '#fff'); for (const s of [-1, 1]) b.box(.02, .13, .08, s * .115, 1.5, .03, '#fff'); }
     if (hat === 'kettle') { b.sph(.125, 0, 1.65, 0, '#fff', { seg: 9, half: 1, sy: .95 }); b.cyl(.13, .21, .035, 0, 1.63, 0, '#fff', { seg: 12 }); }
     if (hat === 'hood') { b.sph(.128, 0, 1.63, -.025, '#fff', { seg: 8 }); b.cyl(.1, .19, .1, 0, 1.4, 0, '#fff', { seg: 9, sz: .8 }); b.cyl(.01, .06, .2, 0, 1.62, -.17, '#fff', { seg: 6, rx: -2.2 }); }
     if (hat === 'crown') { b.cyl(.118, .112, .05, 0, 1.68, 0, '#fff', { seg: 10, metal: .8 }); for (let i = 0; i < 6; i++) b.cyl(0, .022, .07, Math.cos(i * 1.047) * .11, 1.73, Math.sin(i * 1.047) * .11, '#fff', { seg: 4, metal: .8 }); }
-    if (hat === 'nemes') { b.sph(.125, 0, 1.635, -.015, '#fff', { seg: 8, half: 1, sy: 1.1 }); b.box(.27, .24, .06, 0, 1.42, -.06, '#fff'); }
+    if (hat === 'nemes') { b.sph(.125, 0, 1.662, -.015, '#fff', { seg: 8, half: 1, sy: 1.1 }); b.box(.27, .24, .06, 0, 1.42, -.06, '#fff'); }
     if (hat === 'cloth') { b.sph(.12, 0, 1.635, -.015, '#fff', { seg: 8, half: 1, sy: 1.08 }); b.box(.16, .1, .03, 0, 1.54, -.105, '#fff'); }
     if (hat === 'turban') { b.sph(.135, 0, 1.69, -.01, '#fff', { seg: 8, sy: .7 }); }
     if (hat === 'bicorne') { b.box(.44, .1, .1, 0, 1.68, 0, '#fff'); b.sph(.125, 0, 1.68, 0, '#fff', { seg: 8, half: 1, sy: 1.2 }); }
@@ -599,7 +584,6 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
     if (hat === 'pill') b.cyl(.085, .09, .06, 0, 1.71, 0, '#fff', { seg: 8 });
     if (hat === 'elf') { b.cyl(.06, .125, .17, 0, 1.66, -.01, '#fff', { seg: 8 }); b.bar([0, 1.81, -.02], [.05, 1.95, -.12], .05, '#fff', { seg: 6 }); }
   });
-  if (hat === 'hood' || hat === 'veil') P(1, 2, () => b.sph(.09, 0, 1.605, .052, '#fff', { seg: 7, sy: 1.12 }));
   // creatures: heads (and what trails behind) for ants, bees, robots, bears and blood cells
   if (hat === 'ant' || hat === 'bee') { P(1, 3, () => { b.sph(.17, 0, 1.66, .02, '#fff', { seg: 9, sz: 1.2 }); }); P(1, c4, () => { for (const e of [-1, 1]) { b.sph(.055, e * .12, 1.7, .13, '#14100e', { seg: 6 }); if (fine) b.sph(.013, e * .13, 1.72, .179, '#f4f9ff', { seg: 4, glow: .24 }); b.bar([e * .06, 1.8, .06], [e * .16, 1.98, .16], .012, '#14100e', { seg: 4 }); b.bar([e * .16, 1.98, .16], [e * .2, 1.94, .3], .01, '#14100e', { seg: 4 }); b.bar([e * .05, 1.55, .19], [e * .015, 1.52, .25], .018, '#14100e', { seg: 4 }); } }); P(13, 0, () => { b.sph(.25, 0, .98, -.42, '#fff', { seg: 9, sz: 1.5, sy: .95 }); b.cyl(.05, .05, .16, 0, 1.05, -.14, '#fff', { seg: 5, rx: Math.PI / 2, mid: 1 }); }); if (hat === 'bee') {
     P(13, c4, () => { for (const z of [-.3, -.5, -.68]) b.cyl(z < -.6 ? .18 : .25, z < -.6 ? .18 : .25, .07, 0, .98, z, '#2a1c10', { seg: 12, rx: Math.PI / 2, mid: 1 }); });
@@ -649,86 +633,35 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
     } });
   }
   if (hat === 'cell') { P(1, 3, () => { b.sph(.36, 0, 1.6, -.02, '#fff', { seg: 12, sz: .5 }); }); P(1, c4, () => { for (const e of [-.1, .1]) { b.sph(.05, e, 1.66, .15, '#fbfaf5', { seg: 6 }); b.sph(.024, e, 1.66, .195, '#14100e', { seg: 5 }); } b.box(.12, .02, .02, 0, 1.53, .165, '#6a1a1a'); }); }
-  if (hat === 'galea' || hat === 'legion') P(1, c4, () => { b.box(.035, .1, .3, 0, 1.78, -.02, hat === 'galea' ? '#c1332b' : '#b3241f'); });
+  if (hat === 'galea' || hat === 'legion') P(1, c4, () => { b.box(.035, .112, .3, 0, 1.765, -.02, hat === 'galea' ? '#c1332b' : '#b3241f'); });
   if (hat === 'helm') P(1, c4, () => { b.box(.17, .018, .02, 0, 1.63, .125, '#17181a'); b.box(.02, .16, .02, 0, 1.52, .127, '#c9a24a'); });
-  if (hat === 'nemes') P(1, c4, () => { b.box(.2, .03, .02, 0, 1.68, .1, '#d8a83a', { metal: .6 }); });
+  if (hat === 'nemes') P(1, c4, () => { b.box(.2, .03, .02, 0, 1.68, .115, '#d8a83a', { metal: .6 }); });
   if (hat === 'elf') P(1, c4, () => { b.cyl(.128, .13, .045, 0, 1.655, -.01, '#f6f4ee', { seg: 9 }); b.sph(.048, .06, 1.97, -.14, '#f6f4ee', { seg: 6 }); });
-  if (hat === 'scarf') P(1, 2, () => b.sph(.092, 0, 1.612, .045, '#fff', { seg: 7, sy: 1.1 }));
-  if (hat === 'wide') P(1, c4, () => { b.sph(.05, .11, 1.76, .06, '#c2485a', { seg: 5 }); b.sph(.045, .05, 1.77, .11, '#f3e9d4', { seg: 5 }); b.bar([-.1, 1.75, 0], [-.22, 1.86, -.14], .025, '#f3e9d4'); });
-  if (hat === 'peak' && fine) {
-    P(1, c4, () => {
-      b.cyl(.117, .114, .014, 0, 1.688, 0, '#15171f', { seg: 10 });
-      b.cyl(.12, .119, .006, 0, 1.702, 0, '#c6a557', { seg: 10, metal: .58 });
-    });
-    if (extra === 'brass' || extra === 'beard') for (const s of [-1, 1]) P(s < 0 ? 10 : 11, c4, () => {
-      for (let i = 0; i < (extra === 'brass' ? 2 : 3); i++) b.cyl(.039, .039, .01, s * (w ? .175 : .215), .951 + i * .023, 0, '#cba55a', { seg: 6, metal: .42 });
-    });
-  }
-  if (hat === 'peak' || hat === 'pill') P(1, c4, () => b.sph(.022, 0, 1.725, .125, '#e2b34c', { seg: 5, metal: .8 }));
+  if (hat === 'pill') P(1, c4, () => b.sph(.017, 0, 1.737, .092, '#e2b34c', { seg: 6, metal: .8 }));
   if (hat === 'cranial') P(1, c4, () => { b.box(.17, .055, .03, 0, 1.655, .098, '#23262b'); });
   if (hat === 'fedora') P(1, c4, () => b.cyl(.117, .117, .028, 0, 1.705, 0, '#20222a', { seg: 9 }));
   if (hat === 'straw' || hat === 'top') P(1, c4, () => b.cyl(.113, .113, .03, 0, 1.7, 0, '#20222a', { seg: 9 }));
-  // torso
-  P(0, up, () => {
-    if (w) { b.cyl(.15, .105, .3, 0, 1.13, 0, '#fff', { seg: 8, sz: .72 }); b.cyl(.105, .15, .2, 0, .94, 0, '#fff', { seg: 8, sz: .8 }); b.cyl(.06, .15, .06, 0, 1.42, 0, '#fff', { seg: 7, sz: .7 }); }
-    else { b.cyl(.185, .15, .509, 0, .921, 0, '#fff', { seg: 8, sz: .64 }); b.cyl(.07, .184, .067, 0, 1.425, 0, '#fff', { seg: 8, sz: .64 }); }
-  });
+  b.q = 0;
+  jacket(b, P, hat, extra, design);
+  if (beast) creature(b, P, hat, fine);
   P(0, c4, () => {
-    if (extra === 'shirt') { b.box(.1, .26, .02, 0, 1.17, .112, '#faf7ee'); b.box(.027, .203, .025, 0, 1.198, .115, '#2b2d38');
-      if (fine) {
-        b.box(.03, .032, .027, 0, 1.388, .117, '#242532', { rz: Math.PI / 4 });
-        for (const s of [-1, 1]) b.box(.032, .071, .018, s * .038, 1.378, .124, '#f7f5eb', { rz: s * .47 });
-      } b.box(.09, .035, .03, 0, 1.415, .078, '#fff'); }
-    if (extra === 'brass') { for (let i = 0; i < 4; i++) for (const s of [-.05, .05]) b.box(.018, .018, .02, s, 1.05 + i * .095, .112, '#e2b34c', { metal: .8 }); b.box(.09, .03, .03, 0, 1.43, .085, '#fff'); }
-    if (extra === 'beard') { for (let i = 0; i < 4; i++) for (const s of [-.05, .05]) b.box(.018, .018, .02, s, 1.05 + i * .095, .112, '#e2b34c', { metal: .8 }); b.box(.07, .03, .03, -.09, 1.32, .1, '#c23b34'); }
-    if (extra === 'belt') { b.cyl(.158, .158, .045, 0, .95, 0, '#4a2f1d', { seg: 8, sz: .68 }); b.box(.05, .5, .02, -.08, .95, .108, '#4a3a2c'); b.box(.05, .5, .02, .08, .95, .108, '#4a3a2c'); }
     if (extra === 'santa') { b.sph(.165, 0, 1.08, .045, '#c1202c', { seg: 9 }); b.box(.07, .44, .03, 0, .98, .2, '#f6f4ee', { rx: -.05 }); b.cyl(.2, .2, .05, 0, .97, .02, '#1b1b1d', { seg: 10, sz: .9 }); b.box(.09, .07, .03, 0, .96, .205, '#e6b84a', { metal: .7 }); b.sph(.1, 0, 1.5, .06, '#f6f4ee', { seg: 7, sy: 1.25 }); }
     if (extra === 'scarf') b.cyl(.09, .11, .08, 0, 1.42, 0, '#b0412f', { seg: 7 });
-    if (extra === 'apron') { b.box(.2, .32, .02, 0, 1.0, w ? .1 : .115, '#fdfcf6'); }
-    if (extra === 'apron2') b.box(.22, .1, .02, 0, .92, .115, '#d8cfb8');
   });
-  if (extra === 'mail') { P(0, c4, () => { b.cyl(.192, .162, .44, 0, .98, 0, '#8d959a', { seg: 8, sz: .68, metal: .6 }); }); if (tun) P(8, c4, () => b.cyl(.158, .2, .18, 0, .78, 0, '#8d959a', { seg: 10, sz: .88, metal: .6 })); P(0, 0, () => b.box(.2, .46, .02, 0, .92, .128, '#fff')); }
-  if (extra === 'plate') P(0, c4, () => { b.cyl(.194, .165, .42, 0, 1.0, 0, '#b9c0c4', { seg: 8, sz: .7, metal: .9 }); for (const s of [-1, 1]) b.sph(.085, s * .2, 1.4, 0, '#b9c0c4', { seg: 7, metal: .9 }); });
-  if (extra === 'cross') P(0, c4, () => { b.box(.05, .26, .02, 0, 1.08, .122, '#c1332b'); b.box(.17, .05, .02, 0, 1.2, .124, '#c1332b'); });
-  if (extra === 'collarg') P(0, c4, () => b.cyl(.1, .19, .07, 0, 1.36, 0, '#d8a83a', { seg: 10, sz: .72, metal: .7 }));
-  if (extra === 'xbelt') P(0, c4, () => { for (const s of [-1, 1]) b.box(.045, .56, .02, 0, .92, .122, '#f4f1e8', { rz: s * .5 }); });
-  if (extra === 'vest') P(0, 3, () => { b.cyl(.2, .19, .36, 0, 1.05, 0, '#fff', { seg: 8, sz: .72 }); });
   if (extra === 'pack') P(0, 3, () => { b.box(.28, .38, .16, 0, 1.0, -.19, '#fff'); });
-  if (extra === 'collar') P(0, c4, () => { b.box(.26, .2, .02, 0, 1.22, -.118, '#24407a'); b.box(.14, .03, .03, 0, 1.43, .07, '#24407a'); b.box(.06, .1, .02, 0, 1.3, .115, '#1c2234'); });
-  if (extra === 'hivis') P(0, c4, () => { for (const y of [1.0, 1.14]) b.cyl(.183, .178, .035, 0, y, 0, '#f1f3d6', { seg: 8, sz: .68, glow: .25 }); });
-  // arms
-  for (const s of [-1, 1]) {
-    P(s < 0 ? 2 : 3, up, () => b.cyl(.051, .042, fine ? .266 : .29, s * (w ? .175 : .215), 1.13, 0, '#fff', { seg: 6 }));
-    P(s < 0 ? 10 : 11, kilt || extra === 'bare' ? 2 : 0, () => b.cyl(.042, .034, .24, s * (w ? .175 : .215), .9, 0, '#fff', { seg: 6 }));
-    P(s < 0 ? 10 : 11, 2, () => b.sph(fine ? .036 : .042, s * (w ? .175 : .215), .865, 0, '#fff', { seg: 5 }));
+  sleeves(b, P, hat, extra, design);
+  legs(b, P, extra, design);
+  if (robe && extra === 'cord') {
+    P(0, c4, () => b.cyl(.17, .17, .035, 0, .95, 0, '#e6dcc0', { seg: 10, sz: .76 }));
+    P(8, c4, () => b.box(.025, .4, .02, .07, .52, .165, '#e6dcc0'));
   }
-  // legs or skirt
-  if (sk) { // knee-length skirt
-    P(8, 1, () => b.cyl(.148, .215, .5, 0, .44, 0, '#fff', { seg: 10 })); for (const s of [-1, 1]) { P(s < 0 ? 6 : 7, 2, () => b.cyl(.058, .042, .44, s * .08, .05, 0, '#fff', { seg: 6 })); P(s < 0 ? 15 : 16, c4, () => b.box(.075, .055, .2, s * .08, 0, .035, '#2a2024')); }
-    if (extra === 'apron') P(8, c4, () => b.box(.24, .4, .02, 0, .5, .19, '#fdfcf6', { rx: -.12 }));
-  } else if (robe) {
-    P(8, 0, () => b.cyl(.158, .2, .47, 0, .47, 0, '#fff', { seg: 10, sz: .82 })); P(9, 0, () => b.cyl(.2, .245, .42, 0, .055, 0, '#fff', { seg: 10, sz: .88 })); P(9, c4, () => { for (const s of [-1, 1]) b.box(.08, .055, .18, s * .08, 0, .1, '#3a2a1c'); });
-    if (extra === 'sash') P(0, 1, () => b.box(.12, .62, .03, .02, .93, .125, '#fff', { rz: .42 })); if (extra === 'cord') { P(0, c4, () => b.cyl(.166, .166, .035, 0, .95, 0, '#e6dcc0', { seg: 8, sz: .68 })); P(8, c4, () => b.box(.025, .4, .02, .07, .52, .165, '#e6dcc0')); }
-  } else if (tun || kilt) {
-    P(8, 0, () => b.cyl(.15, .2, kilt ? .4 : .36, 0, kilt ? .56 : .6, 0, '#fff', { seg: 10, sz: .85 })); for (const s of [-1, 1]) { P(s < 0 ? 4 : 5, kilt ? 2 : 1, () => b.cyl(.075, .062, .3, s * .085, .46, 0, '#fff', { seg: 6 })); P(s < 0 ? 6 : 7, kilt ? 2 : 1, () => b.cyl(.06, .045, .43, s * .085, .05, 0, '#fff', { seg: 6 })); P(s < 0 ? 15 : 16, c4, () => b.box(.085, .06, .21, s * .085, 0, .035, '#3a2618')); }
-    if (tun && extra !== 'mail') P(0, c4, () => b.cyl(.157, .157, .04, 0, .94, 0, '#4a2f1d', { seg: 8, sz: .68 }));
-  } else if (w) {
-    P(8, 0, () => b.cyl(.15, .2, .47, 0, .47, 0, '#fff', { seg: 10, open: 0 }));
-    P(9, 0, () => b.cyl(.2, .27, .44, 0, .035, 0, '#fff', { seg: 10 }));
-    P(9, c4, () => { b.box(.07, .05, .16, -.07, 0, .12, '#1c1a1a'); b.box(.07, .05, .16, .07, 0, .12, '#1c1a1a'); });
-    if (extra === 'apron' || extra === 'apron2') { const c = extra === 'apron' ? '#fdfcf6' : '#d8cfb8'; P(8, c4, () => b.box(.24, .44, .02, 0, .48, .185, c, { rx: -.1 })); P(9, c4, () => b.box(.26, .3, .02, 0, .16, .235, c, { rx: -.14 })); }
-  } else {
-    for (const s of [-1, 1]) {
-      P(s < 0 ? 4 : 5, 1, () => b.cyl(.081, .068, .46, s * .083, .47, 0, '#fff', { seg: 6 }));
-      P(s < 0 ? 6 : 7, 1, () => b.cyl(.068, .055, .42, s * .083, .06, 0, '#fff', { seg: 6 }));
-      P(s < 0 ? 15 : 16, c4, () => b.box(.097, .073, fine ? .17 : .22, s * .085, 0, fine ? .004 : .035, '#17161a'));
-    }
-    if (extra === 'apron') { P(4, c4, () => b.box(.17, .42, .02, -.085, .5, .095, '#fdfcf6')); P(5, c4, () => b.box(.17, .42, .02, .085, .5, .095, '#fdfcf6')); }
-  }
-  if (fine) closeUp(b, P, hat, extra, { w, sk, robe, tun, kilt, up, face, fz, tool });
-  b.q = 0;
+  if (tun && extra !== 'mail') P(0, c4, () => b.cyl(.174, .174, .04, 0, .94, 0, '#4a2f1d', { seg: 10, sz: .75 }));
   // Part 11 follows the forearm, 13 rides on the torso, 14 stays on the floor, 17 pivots at the wrist.
   const hx = w ? .175 : .215;
+  if (tool === 'spoon') P(11, c4, () => {
+    b.bar([hx - .009,.886,.005],[hx - .02,.757,.019],.005,'#a8b5bd',{ seg: 5, metal: .85 });
+    b.sph(.017,hx - .02,.745,.02,'#c7d0d5',{seg:fine?9:5,sy:1.55,sz:.37,metal:.85});
+  });
   if (tool === 'shovel') P(13, c4, () => { b.bar([-.18, 1.16, .3], [.1, .5, .92], .018, '#a07a48'); b.box(.26, .03, .32, .14, .4, 1.04, '#8a9196', { rx: .5, metal: .8 }); b.rock(.09, .14, .47, 1.04, '#121214'); });
   if (tool === 'tray') P(13, c4, () => { b.cyl(.24, .24, .02, .02, 1.12, .42, '#c9d0d2', { seg: 10, metal: .8 }); b.cyl(.04, .03, .12, -.06, 1.14, .42, '#d6e6ea', { seg: 5 }); b.sph(.07, .1, 1.17, .4, '#f5f2ea', { seg: 6 }); b.cyl(.04, .03, .06, .02, 1.14, .52, '#fff', { seg: 5 }); });
   if (tool === 'broom') P(13, c4, () => { b.bar([-.12, 1.3, .25], [.16, .1, .75], .016, '#a07a48'); b.box(.34, .09, .1, .16, .0, .76, '#c9a55a'); });
@@ -755,8 +688,31 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
     }
   });
   if (tool === 'wrench') P(11, c4, () => { b.bar([hx, .86, 0], [hx, .86, .38], .016, '#9aa2a6', { metal: .9 }); b.box(.05, .08, .07, hx, .82, .4, '#9aa2a6', { metal: .9 }); });
-  if (tool === 'barrow') P(14, c4, () => { b.box(.52, .3, .66, 0, .38, .85, '#4a4f52'); for (let i = 0; i < 5; i++) b.rock(.15, -.14 + (i % 3) * .14, .72 + (i % 2) * .06, .65 + i * .09, '#141416'); b.tor(.17, .035, 0, .19, 1.22, '#2f3336', { seg: 9, ry: Math.PI / 2 }); for (const s of [-.2, .2]) b.bar([s, .4, .6], [s * 1.05, .84, .1], .02, '#7a5a34'); });
-  if (tool === 'trolley') P(14, c4, () => { b.box(.5, .04, .75, 0, .8, .7, '#7a4e2c'); b.box(.5, .04, .75, 0, .35, .7, '#7a4e2c'); for (const s of [-.23, .23]) for (const q of [.36, 1.04]) b.box(.03, .85, .03, s, 0, q, '#cfa24a'); for (let i = 0; i < 5; i++) b.sph(.06, -.15 + (i % 3) * .15, .88, .5 + i * .1, ['#d86a5a', '#e9d8a6', '#c08a4a'][i % 3], { seg: 5 }); });
+  if (tool === 'barrow') P(14, c4, () => {
+    b.box(.52, .3, .66, 0, .38, .85, '#4a4f52');
+    for (let i = 0; i < 5; i++) b.rock(.15, -.14 + (i % 3) * .14, .72 + (i % 2) * .06, .65 + i * .09, '#141416');
+    b.tor(.17, .032, 0, .202, 1.22, '#2f3336', { seg: fine ? 16 : 9, ry: Math.PI / 2 });
+    b.rod(.028, .21, 0, .202, 1.22, 'x', '#80888c', { metal: .58 });
+    for (let i = 0; i < 4; i++) {
+      const dy = .158 * Math.sin(i * Math.PI / 4), dz = .158 * Math.cos(i * Math.PI / 4);
+      b.bar([0, .202 - dy, 1.22 - dz], [0, .202 + dy, 1.22 + dz], .009, '#676f74', { seg: 4, metal: .45 });
+    }
+    for (const s of [-1, 1]) {
+      b.bar([s * .2, .4, .6], [s * .21, .84, .1], .02, '#7a5a34');
+      b.bar([s * .2, .4, .6], [s * .08, .202, 1.22], .019, '#634328');
+      b.bar([s * .15, .41, 1.07], [s * .08, .202, 1.22], .013, '#4a4f52');
+    }
+  });
+  if (tool === 'trolley') P(14, c4, () => {
+    b.box(.5, .04, .75, 0, .8, .7, '#7a4e2c'); b.box(.5, .04, .75, 0, .35, .7, '#7a4e2c');
+    b.rod(.019, .5, 0, .84, .36, 'x', '#cfa24a', { metal: .7 });
+    for (const s of [-.23, .23]) for (const q of [.36, 1.04]) {
+      b.box(.03, .79, .03, s, .056, q, '#cfa24a', { metal: .6 });
+      b.rod(.056, .038, s, .056, q, 'x', '#343039', { seg: fine ? 10 : 6 });
+      if (fine) b.rod(.024, .044, s, .056, q, 'x', '#cfa24a', { metal: .7 });
+    }
+    for (let i = 0; i < 5; i++) b.sph(.06, -.15 + (i % 3) * .15, .88, .5 + i * .1, ['#d86a5a', '#e9d8a6', '#c08a4a'][i % 3], { seg: 5 });
+  });
   if (tool === 'bucket') P(14, c4, () => { b.cyl(.14, .11, .24, .4, 0, .3, '#8a9196', { seg: 8, metal: .6 }); b.box(.22, .08, .12, -.05, .02, .62, '#c9a55a'); });
   if (tool === 'pan') P(17, c4, () => { b.cyl(.13, .1, .06, hx, .82, .24, '#c0713f', { seg: 8, metal: .8 }); b.bar([hx, .86, .02], [hx, .86, .14], .013, '#33231a'); });
   if (tool === 'letter') P(13, c4, () => { b.box(.15, .1, .02, -.05, 1.12, .32, '#fbf6e6', { rx: -.7 }); });
@@ -853,57 +809,9 @@ function figure(body, hat, extra, tool, fine) { tool = { fiddle: 'violin', lante
   if (!extra && ['none', 'bun', 'long', 'bob', 'flat', 'fedora', 'straw'].includes(hat) && !robe) for (let i = 0; i < b.x.length / 2; i++) if (b.x[i * 2 + 1] === 0) b.m[i * 3 + 2] += 1 - b.m[i * 3 + 2] % 2;
   return b.geo();
 }
-// what you only see when you are right next to somebody: a face, fingers, seams, folds, buttons and shoes
-function closeUp(b, P, hat, extra, { w, sk, robe, tun, kilt, up, face, fz, tool }) {
-  const c4 = 4, hx = w ? .175 : .215, bare = ['none', 'bun', 'long', 'bob'].includes(hat), T0 = w ? .72 : .64, both = f => { f(-1); f(1); };
-  if (face) {
-    P(12, c4, () => { both(s => { b.sph(.0165, s * .036, 1.628, .087 + fz, '#f6f2ea', { seg: 5, sy: .72 }); b.sph(.009, s * .0355, 1.628, .0975 + fz, '#33221a', { seg: 4 }); b.sph(.0028, s * .034 + .003, 1.6315, .1045 + fz, '#ffffff', { seg: 3, glow: .4 }); if (w) b.box(.032, .003, .008, s * .037, 1.639, .099 + fz, '#1d1512', { rz: s * .02 }); }); });
-    if (extra !== 'beard') P(1, c4, () => { for (let i = -2; i <= 2; i++) b.box(.0115, w ? .0085 : .0055, .008, i * .0098, 1.5535 + i * i * .0021, .0925 - i * i * .001 + fz, w ? '#b5434a' : '#8f4a40', { rz: i * .24 }); });
-    P(1, 2, () => { both(s => { b.sph(.017, s * .036, 1.6375, .084 + fz, '#fff', { seg: 5, half: 1, sy: .62 }); if (!fz && hat !== 'scarf') b.sph(.024, s * .099, 1.608, .0, '#fff', { seg: 5, sx: .45, sy: 1.15 }); b.sph(.038, s * .039, 1.592, .048 + fz, '#fff', { seg: 6 }); b.sph(.007, s * .009, 1.589, .105 + fz, '#fff', { seg: 3 }); }); b.bar([0, 1.64, .094 + fz], [0, 1.594, .114 + fz], .0085, '#fff', { seg: 4 }); b.sph(.0125, 0, 1.594, .11 + fz, '#fff', { seg: 4 }); b.sph(.052, 0, 1.551, .038 + fz, '#fff', { seg: 6, sy: .8 }); });
-    P(1, 5, () => { both(s => b.box(.032, .0068, .01, s * .037, 1.6545, .0915 + fz, '#fff', { rz: -s * .06 })); if (bare && extra !== 'beard') { for (let i = 0; i < 7; i++) { const a = -.95 + i * .317; b.sph(.024, Math.sin(a) * .094, 1.703 - Math.abs(a) * .028, Math.cos(a) * .082 - .008, '#fff', { seg: 4, sy: .8 }); } both(s => b.box(.012, .05, .03, s * .1, 1.59, .022, '#fff')); } if (hat === 'long') for (let i = 0; i < 9; i++) b.bar([-.088 + i * .022, 1.62, -.118 + Math.abs(i - 4) * .006], [-.096 + i * .024, 1.35 - (i % 3) * .02, -.115], .013, '#fff', { seg: 3 }); if (hat === 'bun') for (let i = 0; i < 6; i++) b.bar([-.07 + i * .028, 1.69, -.06], [0, 1.72, -.13], .01, '#fff', { seg: 3 }); });
-  }
-  // Relaxed fingers for empty hands, a shorter curled grip around handles.
-  const grip = grips[tool] || 0;
-  both(s => P(s < 0 ? 10 : 11, 2, () => {
-    const hold = grip && (s > 0 || [1, 2, 3, 7, 9, 10, 12, 13, 17, 18, 19, 20].includes(grip));
-    const base = hold ? .839 : .819;
-    b.box(.034, .875 - base, .066, s * hx, base, .002, '#fff');
-    for (let i = 0; i < 4; i++) {
-      const z = -.026 + i * .0185, l = [.045, .056, .06, .052][i];
-      const middle = [s * (hx - (hold ? .022 : .006)), base - l * (hold ? .35 : .62), z + .003];
-      b.bar([s * hx, base, z], middle, .009, '#fff', { seg: 3 });
-      b.bar(middle, [s * (hx - (hold ? .046 : .02)), base - l * (hold ? .15 : 1.05), z + .008], .008, '#fff', { seg: 3 });
-    }
-    b.bar([s * hx, .858, .032], [s * (hx - .014), base, .054], .011, '#fff', { seg: 3 });
-    b.bar([s * (hx - .014), base, .054], [s * (hx - .034), base - .014, .042], .009, '#fff', { seg: 3 });
-  }));
-  // shoulders, elbows and cuffs
-  const slv = kilt || extra === 'bare';
-  both(s => { P(s < 0 ? 2 : 3, up, () => { b.sph(.055, s * hx * .962, 1.397, 0, '#fff', { seg: 6 }); b.tor(.047, .005, s * hx, 1.2, 0, '#fff', { seg: 6, ts: 3, rx: 1.35 }); }); P(s < 0 ? 10 : 11, slv ? 2 : 0, () => { b.sph(.0445, s * hx, 1.138, 0, '#fff', { seg: 6 }); if (!slv) { b.tor(.04, .006, s * hx, .925, 0, '#fff', { seg: 6, ts: 3, rx: Math.PI / 2 }); b.tor(.042, .004, s * hx, 1.06, 0, '#fff', { seg: 6, ts: 3, rx: 1.8 }); } }); if (!slv) P(s < 0 ? 10 : 11, extra === 'shirt' ? c4 : 1, () => b.cyl(.0385, .0385, .02, s * hx, .893, 0, '#f7f4ec', { seg: 6 })); });
-  const fr = y => T0 * (w ? (y < 1.13 ? lerpF(.15, .105, (y - .94) / .19) : lerpF(.105, .15, (y - 1.13) / .3)) : lerpF(.15, .185, (y - .93) / .5));
-  if (!up && !['plate', 'mail', 'vest'].includes(extra)) {
-    P(0, 0, () => { b.tor(.066, .013, 0, 1.462, .003, '#fff', { seg: 8, ts: 4, rx: Math.PI / 2, sy: .9 }); if (!w && !tun && !robe) { both(s => { b.box(.034, .2, .012, s * .055, 1.215, fr(1.31) + .001, '#fff', { rz: s * .3, rx: -.05 }); b.box(.062, .014, .012, s * .092, 1.055, fr(1.06) - .012, '#fff', { ry: s * .34 }); });  } });
-    if (extra === '' || extra === 'shirt' || extra === 'belt') P(0, c4, () => { if (!robe) for (let i = 0; i < (w ? 5 : 3); i++) { const y = w ? 1.16 + i * .052 : .985 + i * .062; b.sph(.0085, 0, y, fr(y) + (extra === 'shirt' ? .004 : .001), w ? '#efe6cf' : '#1e1c1c', { seg: 4 }); } if (!w && !tun && !robe && extra === '') { b.box(.042, .008, .008, .078, 1.262, fr(1.26) - .008, '#efece2', { ry: .3 }); } });
-    if (!w && !robe && !tun) P(0, c4, () => { b.cyl(.158, .158, .038, 0, .913, 0, '#2a1d14', { seg: 8, sz: .67 }); b.box(.036, .032, .008, 0, .924, .1035, '#c9a86a', { metal: .7 }); });
-  }
-  if (w) { P(0, 3, () => b.cyl(.1115, .1115, .032, 0, 1.114, 0, '#fff', { seg: 8, sz: .78 })); if (extra === '') P(0, c4, () => { b.tor(.064, .0045, 0, 1.468, .004, '#e8d9a8', { seg: 9, ts: 3, rx: 1.4, metal: .5 }); b.sph(.009, 0, 1.448, .072, '#e8d9a8', { seg: 4, metal: .6 }); }); }
-  // folds down a skirt, a robe or a tunic
-  const ring = (n, part, slot, y0, r0, y1, r1, sz, r) => P(part, slot, () => { for (let i = 0; i < n; i++) { const a = i / n * 6.2832 + .2, c = Math.cos(a), q = Math.sin(a) * sz; b.bar([c * r0, y0, q * r0], [c * r1, y1, q * r1], r, '#fff', { seg: 4 }); } });
-  if (sk) { ring(16, 8, 1, .93, .146, .445, .214, 1, .009); P(8, c4, () => b.cyl(.2165, .2175, .012, 0, .444, 0, '#e8e2d4', { seg: 10 })); }
-  else if (robe) { ring(12, 8, 0, .93, .157, .475, .199, .82, .011); ring(12, 9, 0, .475, .199, .06, .244, .88, .012); P(9, 1, () => b.cyl(.246, .248, .03, 0, .056, 0, '#fff', { seg: 10, sz: .88 })); }
-  else if (tun || kilt) { ring(12, 8, 0, .95, .149, .6 - (kilt ? .03 : 0), .199, .85, .011); if (tun) { P(8, 1, () => b.cyl(.201, .203, .022, 0, .6, 0, '#fff', { seg: 10, sz: .86 })); P(0, c4, () => { b.box(.045, .05, .01, 0, .935, .106, '#c9a24a', { metal: .7 }); b.box(.075, .09, .045, -.12, .85, .075, '#5d3a20', { ry: -.5 }); b.box(.078, .035, .05, -.12, .905, .077, '#4a2d18', { ry: -.5 }); }); } }
-  else if (w) { ring(14, 8, 0, .93, .149, .475, .199, 1, .0095); ring(14, 9, 0, .475, .199, .04, .269, 1, .0105); P(9, 3, () => { b.cyl(.2705, .272, .016, 0, .036, 0, '#fff', { seg: 10 }); b.cyl(.262, .264, .01, 0, .085, 0, '#fff', { seg: 10 }); }); }
-  // knees, turn-ups, soles, toe caps and laces
-  if (!robe && !(w && !sk)) both(s => { const q = s < 0 ? 6 : 7, x = s * (sk ? .08 : .085), ls = sk || kilt ? 2 : 1; P(q, ls, () => { b.sph(sk ? .056 : .067, x, .475, .002, '#fff', { seg: 6 }); if (ls === 1 && !tun) { b.tor(.058, .006, x, .07, 0, '#fff', { seg: 6, ts: 3, rx: Math.PI / 2 }); b.box(.006, .38, .004, x, .08, .062, '#fff'); } }); P(q + 9, c4, () => { const c = tun || kilt ? '#4a3220' : sk ? '#2a2024' : '#1b1a1e'; b.box(.096, .018, .25, x, -.002, .04, tun ? '#2a1c12' : '#0c0c0d'); b.sph(.05, x, .032, .112, c, { seg: 6, sy: .69, sz: 1.18 }); b.sph(.046, x, .035, -.05, c, { seg: 6 }); if (!sk) for (let i = 0; i < 3; i++) b.box(.046, .006, .008, x, .072 - i * .006, .062 + i * .024, '#8a857a'); }); });
-}
-const lerpF = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
 // the same person seen from far away: simple silhouettes, same costume colours, same movements
 function figureLow(body, hat) {
-  const b = new B(), P = (part, slot) => { b.extra = [part, slot]; }, w = body === 'woman' || body === 'robe', kl = body === 'kilt', bare = ['none', 'bun', 'long', 'bob', ''].includes(hat);
-  P(1, 2); b.box(.17, .22, .18, 0, 1.49, 0, '#fff'); P(1, bare ? 5 : 3); b.box(bare ? .2 : hat === 'wide' ? .44 : .25, .1, bare ? .21 : hat === 'wide' ? .44 : .26, 0, 1.66, -.01, '#fff');
-  P(0, kl ? 2 : 0); b.box(w ? .27 : .35, .55, .2, 0, .91, 0, '#fff'); if (kl || body === 'tunic') { P(8, 0); b.box(.32, .36, .24, 0, .58, 0, '#fff'); } for (const s of [-1, 1]) { P(s < 0 ? 2 : 3, kl ? 2 : 0); b.box(.088, .29, .1, s * (w ? .175 : .215), 1.135, 0, '#fff'); P(s < 0 ? 10 : 11, kl ? 2 : 0); b.box(.075, .28, .085, s * (w ? .175 : .215), .86, 0, '#fff'); }
-  if (w) { P(8, 0); b.cyl(.15, .27, .9, 0, .03, 0, '#fff', { seg: 6 }); } else for (const s of [-1, 1]) { P(s < 0 ? 4 : 5, kl ? 2 : 1); b.box(.13, .48, .15, s * .085, .47, 0, '#fff'); P(s < 0 ? 6 : 7, body === 'dress' || kl ? 2 : 1); b.box(.1, .48, .12, s * .085, 0, 0, '#fff'); }
-  return b.geo();
+  return silhouette(new B(), body, hat, BEAST.has(hat));
 }
 
 // ---- pose shader ----
@@ -916,16 +824,66 @@ void yawR(inout vec3 p,float a){float c=cos(a),s=sin(a);p=vec3(p.x*c+p.z*s,p.y,-
 float liftY(float t,float ph,float T){float k=fract(t/T+ph);k=k<.5?k*2.:2.-2.*k;return smoothstep(0.,1.,clamp(k*1.5-.25,0.,1.));}
 // The planted foot travels backwards at route speed. Solve a two-link leg
 // toward this ankle, unrolling the toe only during the return swing.
-void walkLeg(inout vec3 p,inout vec3 n,float part,float gait,float moving,float dy){
+void walkLeg(inout vec3 p,inout vec3 n,float part,float gait,float moving,float dy,float pivot){
   bool right=part==5.||part==7.||part==16.;
   float u=fract(gait+(right?.5:0.));
   float swing=max(0.,2.*u-1.),up=sin(3.141593*swing)*moving;
   float z=iMotion.y*(.25-u+smoothstep(0.,1.,swing))*moving;
+  float stepAround=right?max(0.,pivot):max(0.,-pivot);
+  z+=.051*stepAround;
   float pitch=up*(swing-.62)*1.25;
-  float height=.87+dy-.11*up*up-.14*abs(pitch);
+  float height=.87+dy-.11*up*up-.14*abs(pitch)-.063*stepAround;
   float knee=acos(clamp((height*height+z*z-.45*.45-.42*.42)/(.9*.42),-1.,1.));
   float hip=atan(z,height)+knee*.48;
   if(part>=15.)joint(p,n,vec2(.06,0.),knee-hip+pitch);
+  if(part>=6.)joint(p,n,vec2(.48,0.),-knee);
+  joint(p,n,vec2(.93,0.),hip);
+}
+// Four beats delimit a movement: anticipate, arrive, hold and return.
+float phrase(float t,vec4 beats){
+  return smoothstep(beats.x,beats.y,t)-smoothstep(beats.z,beats.w,t);
+}
+// Frames from a downward rest axis. A soft pole below and outside the ribs
+// keeps the elbow away from the torso as the hand crosses the chest.
+mat3 limbFrame(vec3 axis){
+  vec3 down=normalize(axis);
+  vec3 front=normalize(vec3(.00001,down.z,-down.y));
+  return mat3(cross(front,down),-down,front);
+}
+void reachArm(inout vec3 p,inout vec3 n,float part,float side,float hx,vec3 goal,float wristPitch){
+  vec3 root=vec3(hx,1.42,0.),d=goal-root;
+  float span=max(.0001,length(d));
+  vec3 axis=d/span;
+  d=axis*min(.558,span);
+  float high=smoothstep(1.364,1.625,goal.y)*(1.-smoothstep(.162,.359,abs(goal.x)));
+  vec3 pole=vec3(side*(.46+1.67*high),-1.,-.53+1.23*high);
+  vec3 outward=normalize(pole-axis*dot(axis,pole)+vec3(.0001,0.,0.));
+  vec3 elbow=.5*d+outward*sqrt(max(0.,.0784-.25*dot(d,d)));
+  if(wristPitch>0.&&part==11.&&position.y<.89){
+    joint(p,n,vec2(.86,0.),wristPitch);
+    p+=root+d-vec3(hx,.86,0.);
+  }else if(part==10.||part==11.){
+    mat3 fore=limbFrame(d-elbow);
+    p=fore*(p-vec3(hx,1.14,0.))+root+elbow;n=fore*n;
+  }else{
+    mat3 arm=limbFrame(elbow);
+    p=arm*(p-root)+root;n=arm*n;
+  }
+}
+// Translate a fixed contact back to shoulder space. Used for tools whose
+// working end stays planted on the deck while the worker moves around it.
+vec3 toTorso(vec3 q,vec2 weight,float dy,float bend,float twist,float roll){
+  q-=vec3(weight.x,.93+dy,weight.y);
+  q.xy=rot2(q.xy,-roll);yawR(q,-twist);
+  q.yz=rot2(q.yz,bend);
+  q.y+=.93;return q;
+}
+// A stance has a small stagger, locked soles and a pelvis free to shift.
+void plantLeg(inout vec3 p,inout vec3 n,float part,float dy,float offset){
+  float height=.87+dy;
+  float knee=acos(clamp((height*height+offset*offset-.45*.45-.42*.42)/(.9*.42),-1.,1.));
+  float hip=atan(offset,height)+.482*knee;
+  if(part>=15.)joint(p,n,vec2(.06,0.),knee-hip);
   if(part>=6.)joint(p,n,vec2(.48,0.),-knee);
   joint(p,n,vec2(.93,0.),hip);
 }
@@ -940,10 +898,107 @@ void poseP(inout vec3 p,inout vec3 n){
   float roll=0.,yaw=iA.w,moving=0.,gait=0.,sw=0.;
   vec3 pos=iA.xyz;
   bool mv=act==1.||act==6.||act==15.;
-  if(act==0.){
-    float gesture=smoothstep(.55,.95,sin(t*.83*v+ph));
-    sL+=.055*s1;sR+=.29*gesture-.035*s1;eR+=.94*gesture;
-    roll=.035*glance;twist=.09*glance;
+  bool seated=act==2.||act==5.||act==17.||act==19.||act==22.;
+  bool al=part==2.||part==10.,ar=part==3.||part==11.||part==17.;
+  float side=al?-1.:1.,hand=fract(iC.w*7.13)<.5?-1.:1.;
+  float hx=fract(iMotion.w)>.1?.175:.215;
+  float style=(mv||act==7.||grip==21.)?0.:iMotion.y;
+  float clock=t*(style==1.?.125:(.84+.32*iC.w)*.125)+(style==1.?iMotion.z:iC.y);
+  float u=fract(clock),variation=fract(floor(clock)*.618034+iC.w);
+  float energy=.78+.22*variation;
+  float speaking=0.,brow=0.,smile=.3,wristPitch=0.,propTilt=0.;
+  float leading=0.,stagger=0.,pivot=0.;
+  vec3 goal=vec3(0.);
+  vec2 weight=vec2(0.);
+  bool freeHand=grip==0.||grip==29.;
+  bool planted=act==0.||act==3.||act==4.||act==14.||act==16.||act==20.;
+  if(planted){
+    stagger=.045*hand;
+    weight.x=.034*sin(t*.71*v+ph)+.016*s1;
+    dy=-.012-.006*breath;
+    roll=-weight.x*.57;
+  }
+  if(seated){
+    hL=1.5;hR=1.5;kL=1.52;kR=1.48;dy=-.42;
+    sL=.19;sR=.19;eL=.86;eR=.86+.06*s1;
+    bend-=.075*iC.w;roll=.025*glance;out_=-.07;
+  }
+  if(act==0.||act==2.||act==16.){
+    // Gaze leads the hands. The second gesture is shorter and changes in
+    // amplitude on each phrase. A partner's clock is exactly half a beat off.
+    float settle=phrase(u,vec4(.02,.18,.61,.89));
+    float echo=phrase(u,vec4(.65,.75,.81,.95));
+    vec3 rest=seated?vec3(side*.16,1.091,.275):vec3(side*.25,.887,.052);
+    goal=rest;
+    if(style==1.){
+      float talking=phrase(u,vec4(.04,.14,.4,.49));
+      float listen=phrase(u,vec4(.52,.61,.88,.97));
+      float explain=phrase(u,vec4(.075,.2,.29,.45))*energy;
+      float reply=phrase(u,vec4(.23,.32,.38,.48))*(.45+.45*variation);
+      float reach=side==hand?explain:reply;
+      goal=mix(rest,vec3(side*(.23+.082*s1),1.37+.079*s1,.412),reach);
+      float agree=phrase(u,vec4(.59,.65,.66,.72))+.7*phrase(u,vec4(.72,.76,.77,.82));
+      twist=.4*iMotion.x+.12*hand*(explain-reply);
+      turn=.56*iMotion.x-.055*glance;
+      bend=.024+.145*listen+.058*reply;
+      nod=.043*s1-.211*agree+.057*talking;
+      roll=.063*hand*(talking-listen);
+      if(!seated)weight+=vec2(.044*hand*(talking-listen),.037*listen);
+      speaking=talking;brow=reply+.39*listen;smile=.62+.35*agree;
+    }else if(style==2.){
+      float gather=phrase(u,vec4(.02,.128,.145,.22));
+      float open=phrase(u,vec4(.126,.315,.476,.676));
+      float arc=phrase(u,vec4(.18,.266,.512,.637));
+      float unwind=phrase(u,vec4(.61,.71,.76,.93));
+      goal=mix(rest,vec3(side*.3,1.115,.28),gather+unwind);
+      goal=mix(goal,vec3(side*(.351+.079*breath),1.885,.13),open);
+      goal.z+=.15*(arc-open);
+      bend=.116*gather-.155*open+.096*unwind;
+      roll+=.126*hand*arc;turn*=1.-.78*open;nod=.26*open-.139*gather;
+      dy-=.048*gather+.026*unwind;weight.x-=.06*arc*hand;
+      brow=.5*open;
+    }else if(style==3.){
+      float check=phrase(u,vec4(.055,.21,.462,.622));
+      float smoothCuff=phrase(u,vec4(.159,.3,.331,.535));
+      float slide=.075*energy*sin(2.*ph+13.*t)*smoothCuff;
+      goal=mix(rest,side==hand?vec3(-hand*.08,1.224+slide,.312):vec3(-hand*.115,1.24,.343),side==hand?smoothCuff:check);
+      turn=-.39*hand*check+.22*glance*echo;nod=-.402*check+.095*echo;
+      twist=-.207*hand*check;weight.x+=.04*hand*check;bend=.076*check;
+    }else if(style==4.||style==5.||style==6.){
+      float high=phrase(u,vec4(.083,.225,.53,.675));
+      float scan=phrase(u,vec4(.266,.464,.68,.886));
+      float indicate=style==6.?1.:0.;
+      float salute=style==4.?1.:0.;
+      float sideLook=hand*(.32-.76*scan+.28*echo)*(1.-salute);
+      vec3 raised=indicate>.5?vec3(hand*.314,1.576+.086*scan,.505):vec3(hand*.153,1.596,.132);
+      if(side==hand)goal=mix(rest,raised,high);
+      twist=.43*sideLook+.07*salute;turn=.58*sideLook;
+      nod=.112*high-.146*salute*scan+.09*echo;roll+=.053*hand*high;
+      bend=.078*indicate*high;weight.y+=.048*indicate*high;brow=.78*high;
+    }else if(style==7.){
+      float think=phrase(u,vec4(.084,.264,.571,.789));
+      if(side==hand)goal=mix(rest,vec3(hand*.089,1.449,.134),think);
+      bend=.274*think-.14*echo;turn=.134*glance-.107*hand*think;
+      roll=.096*hand*think;nod=-.142*think+.173*echo;
+      kR-=.145*think;kL+=.131*think;
+    }else if(style==8.){
+      float crossArms=side==hand?phrase(u,vec4(.16,.3,.589,.721)):phrase(u,vec4(.069,.201,.725,.873));
+      goal=mix(rest,vec3(-side*.147,side==hand?1.29:1.196,side==hand?.186:.159),crossArms);
+      bend=-.085*settle+.138*echo;twist=.26*hand*settle-.135*echo;
+      nod=-.116*echo;turn+=.215*hand*settle;
+      if(!seated)weight.x-=.076*hand*settle;
+    }else if(style==9.){
+      float rise=phrase(u,vec4(.19,.28,.326,.426));
+      float brace=phrase(u,vec4(.055,.196,.396,.532));
+      float recline=phrase(u,vec4(.46,.621,.844,.984));
+      goal=mix(rest,vec3(side*.219,.995,.108),brace);
+      dy+=.056*rise;bend=.329*brace-.169*recline;roll=-.086*hand*rise;
+      turn=.51*hand*recline;twist=.169*hand*recline;nod=-.189*brace;
+      kL+=.147*brace-.24*recline;kR+=.125*brace;
+    }else{
+      goal=vec3(0.);
+      turn+=.243*hand*settle;twist=.103*glance;
+    }
   }
   // Mirror travel() in the CPU picker. Do not orient stationary extras from
   // a zero length direction. Ease through the turn in the stopped interval.
@@ -958,49 +1013,128 @@ void poseP(inout vec3 p,inout vec3 n){
     if(iMotion.z>0.){
       yaw=atan(d.x,d.z)+face*(iC.w>.5?3.141593:-3.141593);
       moving=smoothstep(h,2.*h,edge);
+      pivot=sin(6.2831853*face);
+      leading=(iC.w>.5?1.:-1.)*(leg>.5?1.:-1.)*(1.-smoothstep(.0,1.52*h,edge));
     }
     gait=(q<.5?e:2.-e)*iMotion.z+iC.y;
   }
   if(mv){
     sw=cos(gait*6.2831853)*moving;
+    float shift=sin(gait*6.2831853)*moving;
+    float pace=clamp(iMotion.y-.7,.0,.68);
     dy=-.009*moving-.036*iMotion.y*iMotion.y*sw*sw;
-    sL-=.31*sw;sR+=.31*sw;eL+=.12*(moving-sw);eR+=.12*(moving+sw);
-    twist=-.095*sw;turn*=.4;bend+=.045*moving;
-    roll=.03*sin(gait*6.2831853)*moving;
+    weight.x=-.044*shift-.052*pivot;
+    float swing=.22+.24*pace;
+    sL-=swing*sw;sR+=swing*sw;
+    eL+=.168*(moving-sw);eR+=.168*(moving+sw);
+    twist=-.144*sw+.21*leading;turn=.19*glance+.39*leading;
+    bend+=(.026+.068*pace)*moving;
+    roll=.049*shift;
     if(act==6.){sL=.29;sR=.29;eL=1.1;eR=1.1;out_=-.03;twist*=.35;}
     if(act==15.){sL=.25;sR=.25;eL=.72;eR=.72;bend=.18;twist*=.2;}
   }
-  if(act==2.||act==5.||act==17.||act==19.||act==22.){
-    hL=1.5;hR=1.5;kL=1.52;kR=1.48;dy=-.42;
-    sL=.19;sR=.19;eL=.86;eR=.86+.06*s1;
-    bend-=.075*iC.w;roll=.025*glance;out_=-.07;
-  }
   if(act==5.){
-    float k=fract(t*.205*v+iC.y),bite=smoothstep(.1,.34,k)-smoothstep(.45,.71,k);
-    sL=.42;eL=.98;sR=.4+.74*bite;eR=.96+1.35*bite;
-    bend=.11+.06*s1;nod=-.18+.08*bite;turn*=.42;out_=-.14-.13*bite;
+    // Prepare a spoonful, lift, take a bite, return to the plate, chew
+    // and look up. Only one hand approaches the mouth.
+    float scoop=phrase(u,vec4(.022,.148,.208,.313));
+    float bite=phrase(u,vec4(.208,.404,.483,.664));
+    float chew=phrase(u,vec4(.464,.559,.722,.817));
+    float glanceUp=phrase(u,vec4(.63,.746,.839,.976));
+    vec3 plate=vec3(.179,1.259,.316);
+    vec3 mouth=vec3(.021,1.433,.202);
+    if(fract(iMotion.w*4.)>.1)mouth.yz+=vec2(.01,.019);
+    if(ar){
+      goal=mix(mix(plate,vec3(.052,1.317,.356),scoop),mouth,bite);
+      wristPitch=.84-.388*scoop+2.754*bite;
+    }else goal=vec3(-.2,1.188+.04*glanceUp,.317);
+    nod=-.24*scoop-.083*bite+.091*glanceUp;
+    bend=.107+.116*scoop+.057*bite-.158*glanceUp;
+    turn=hand*(.224+.469*variation)*glanceUp-.107*scoop;
+    twist=-.084*scoop+.141*hand*glanceUp;roll=.052*hand*glanceUp;
+    speaking=.51*chew+.95*bite;brow=.66*glanceUp;smile=.25+.63*glanceUp;
   }
   if(act==17.){float stepY=t*4.+ph;dy=.085*sin(stepY);bend=.12*sin(stepY+1.);sL=1.;sR=1.;eL=.35;eR=.35;}
   if(act==22.||act==19.){
-    float beat=t*v,activeKeys=act==19.?1.:smoothstep(-.85,-.35,sin(beat*.91+ph));
+    float beat=t*v,activeKeys=act==19.?1.:phrase(u,vec4(.02,.086,.546,.65))+.8*phrase(u,vec4(.776,.832,.934,.999));
     float l=activeKeys*sin(beat*10.+ph),r=activeKeys*sin(beat*13.+ph+2.);
     sL=.56+.07*l;sR=.56+.07*r;eL=.84+.04*l;eR=.84+.04*r;
     bend=.09+.023*s1;nod=-.12-.13*activeKeys+.05*s1;turn*=.29;out_=-.16;
     if(act==19.){twist+=.13*glance;roll=.07*s1;}
+    if(act==22.&&(grip==0.||grip==29.)){
+      float verify=phrase(u,vec4(.484,.599,.753,.862));
+      float listen=phrase(u,vec4(.521,.662,.749,.832));
+      goal=vec3(side*(.115+.043*activeKeys*sin(beat*3.+side)),1.146+.027*(al?l:r),.395);
+      if(side==hand)goal=mix(goal,grip==29.?vec3(hand*.153,1.612,.032):vec3(hand*.264,1.222,.457),listen);
+      bend=.183*activeKeys-.062*verify;roll=.072*hand*verify;turn=.245*hand*verify+.063*glance;
+      nod=.076*verify-.243*activeKeys;twist=.117*hand*verify;brow=.713*verify;
+      speaking=grip==29.?listen:0.;
+    }
   }
-  if(act==3.){float k=fract(t*.33*v+iC.y);float dig=smoothstep(0.,.22,k)-smoothstep(.32,.5,k);float th=smoothstep(.42,.56,k)-smoothstep(.62,.85,k);
-    bend=.19+.36*dig-.1*th;twist=mix(-1.25,.15,smoothstep(.3,.5,k)-smoothstep(.72,.98,k));sL=.75+.35*th;sR=.45+.45*th;eL=.35;eR=.85-.4*th;hL=.35+.1*dig;hR=-.15;kL=.4+.35*dig;kR=.2+.3*dig;dy=-.03-.08*dig;}
+  if(act==3.||grip==13.){
+    float dig=fract(u*2.),scoop=phrase(dig,vec4(.014,.194,.273,.51));
+    float throwLoad=phrase(dig,vec4(.358,.56,.64,.894));
+    float check=phrase(dig,vec4(.631,.733,.77,.937));
+    bend=.072+.106*scoop-.136*throwLoad;
+    twist=-.719+.978*throwLoad;turn=.302*throwLoad-.201*scoop;nod=-.29*scoop+.081*check;
+    stagger=.172;dy=-.049-.06*scoop;
+    weight=vec2(.085*throwLoad-.05*scoop,.117*scoop-.067*throwLoad);
+    sL=.72+.35*throwLoad;sR=.45+.45*throwLoad;eL=.35;eR=.85-.4*throwLoad;
+  }
   if(act==4.){
-    float focus=smoothstep(-.96,-.54,sin(t*1.05*v+ph));
-    float l=sin(t*2.7*v+ph),r=sin(t*3.4*v+ph+1.7);
-    sL=.41+.14*l*focus;sR=.53+.22*r*focus;eL=.82;eR=.93+.21*l*focus;
-    bend=.1+.13*focus+.036*s1;nod=-.24*focus;turn*=1.-.7*focus;twist+=.12*l*focus;out_=-.09;
-    if(grip==11.){
-      float k=fract(t*.72*v+iC.y);
-      float lift=(smoothstep(.07,.53,k)-smoothstep(.58,.8,k))*(.5+.5*focus);
-      sR=.19+.35*lift;eR=.27+1.06*lift;bend=.29-.22*lift;twist=.16-.31*lift;
-    }else if(grip==14.){
-      sR=.44+.17*r;eR=.39-.18*l;twist=.12*r;bend=.21+.08*l;
+    float reach=phrase(u,vec4(.02,.165,.265,.37));
+    float move=phrase(u,vec4(.173,.297,.549,.681));
+    float put=phrase(u,vec4(.33,.465,.511,.643));
+    float check=phrase(u,vec4(.607,.743,.821,.973));
+    float cycle=sin(t*3.4*v+ph);
+    float effort=reach+put;
+    vec3 ready=vec3(side*.192,1.064,.275);
+    goal=ready;stagger=.113*hand;
+    weight=vec2(hand*.082*(put-reach),.058*effort);
+    bend=.074+.225*effort+.154*check;nod=-.167-.128*effort;
+    turn=hand*(.19*put-.256*reach+.29*check);
+    dy-=.057*effort;twist=.238*hand*(put-reach);
+    if(style==10.){
+      // Take from one side, lift together, set down and re-check.
+      goal.x+=hand*(.225*put-.242*reach+.09*check);
+      goal.y+=.264*move-.183*put+.103*check;
+      goal.z+=.158*effort+.068*move;
+      nod+=.126*move;roll=.084*hand*(put-reach);
+    }else if(style==11.){
+      float change=phrase(u,vec4(.214,.373,.416,.537));
+      float high=phrase(u,vec4(.39,.536,.655,.791));
+      float tap=side==hand?change+high:reach+.66*check;
+      goal=mix(ready,vec3(side*(.171+.081*cycle),1.37+.245*high,.423+.052*cycle),min(1.,tap));
+      turn=hand*(.365*high-.264*reach);
+      nod=.235*high-.193*reach;bend=.041+.128*change;twist=-.171*hand*high+.123*reach;
+      weight.x+=.052*high*hand;brow=.5*check;
+    }else if(style==12.){
+      float inspect=phrase(u,vec4(.113,.31,.61,.774));
+      goal=mix(ready,vec3(side*.079,1.314+.04*cycle,.319),inspect);
+      goal.x+=side==hand?.061*check:0.;
+      bend=.062+.216*inspect;nod=-.416*inspect+.089*check;
+      turn=.186*hand*(check-inspect);brow=.73*check;
+      if(side==hand)goal=mix(goal,vec3(hand*.061,1.446,.166),check);
+    }else if(grip==11.){
+      // Two quick strikes, measure, then a slower finishing stroke.
+      float k=fract(u*4.);
+      float intensity=1.-.763*phrase(u,vec4(.448,.511,.705,.766));
+      float lift=phrase(k,vec4(.014,.443,.542,.78))*intensity;
+      float strike=phrase(k,vec4(.61,.787,.81,.986))*intensity;
+      sR=.146+.63*lift;eR=.395+1.23*lift;
+      sL=.271;eL=1.044;bend=.237-.253*lift+.163*strike;
+      twist=.193-.362*lift;dy=-.041-.068*strike;weight=vec2(.056*strike,.088*strike-.069*lift);
+      nod=-.192-.106*strike;turn=.159;roll=.065*strike;
+    }else if(grip==14.||grip==30.||grip==31.){
+      float drive=phrase(u,vec4(.061,.144,.49,.597))+.67*phrase(u,vec4(.639,.72,.794,.93));
+      float stroke=drive*sin(t*4.86*v+ph);
+      bool push=grip!=14.;
+      sR=(push?.341:.464)+(push?.19:.075)*stroke;
+      eR=(push?.054:.447)+(push?.112:.347)*stroke;
+      sL=.417;eL=.797+.172*drive;
+      twist=.153*stroke;weight.y+=.072*stroke;
+      bend=.237+.088*drive+.063*stroke;turn=.168-.104*drive;nod=-.164-.16*drive;
+    }else{
+      sL=.41+.14*cycle;sR=.53+.22*cycle;eL=.82;eR=.93+.21*cycle;
     }
   }
   if(act==7.){
@@ -1010,70 +1144,142 @@ void poseP(inout vec3 p,inout vec3 n){
     nod=.45;turn=.72*sin(k);twist=.21*sin(k);
   }
   if(act==8.){
+    float settle=phrase(u,vec4(.051,.253,.66,.959));
     flat_=-1.;sL=.035;sR=.07;eL=.16;eR=.16+.5*iC.w;
-    turn=.34*sin(ph*9.);nod=0.;twist=0.;bend=.012*breath;
+    turn=.34*sin(ph*9.)+.179*settle*hand;nod=0.;twist=0.;bend=.018*breath;
+    if(side==hand&&freeHand)goal=mix(vec3(side*.23,.893,.018),vec3(side*.062,1.088,.177),settle);
+    kL=.159*settle;hL=.081*settle;
   }
   if(act==9.){float w=t*4.2+ph;yaw+=t*.8+ph;pos.xz+=.35*vec2(cos(t*.8+ph),sin(t*.8+ph));hL=.35*sin(w);hR=-hL;kL=.5*max(0.,sin(w));kR=.5*max(0.,-sin(w));sL=1.1;sR=1.1;eL=.5;eR=.5;dy=.05*abs(sin(w));out_=.35;}
   if(act==10.){sL=1.35;eL=.75;sR=.95+.12*sin(t*3.6*v+ph);eR=1.35+.4*sin(t*3.6*v+ph);twist=.08*s1;nod=-.12;turn=-.25;}
   if(act==11.){float k=sin(t*2.+ph);hL=1.3+.3*k;hR=hL;kL=1.1+.9*k;kR=kL;dy=-.66;bend=.35*k;sL=1.1+.3*k;sR=sL;eL=.6-.5*k;eR=eL;pos+=vec3(sin(yaw),0.,cos(yaw))*(-.18+.18*k);}
   if(act==12.){float k=liftY(t,iC.y,iB.w);pos=mix(iA.xyz,iB.xyz,k);float w=k*length(iB.xyz-iA.xyz)*6.;sL=2.1+.5*sin(w);sR=2.1-.5*sin(w);eL=.5;eR=.5;hL=.6-.5*sin(w);hR=.6+.5*sin(w);kL=1.1-.6*sin(w);kR=1.1+.6*sin(w);}
-  if(act==13.){hL=1.35;hR=.2;kL=1.5;kR=1.75;dy=-.44;bend=.75;sL=.9;eL=.1;sR=1.1+.35*sin(t*5.*v+ph);eR=.25-.2*sin(t*5.*v+ph);nod=-.2;}
-  if(act==14.){
-    float k=fract(t*.16*v+iC.y),raise=smoothstep(.14,.28,k)-smoothstep(.72,.86,k);
-    sR+=2.43*raise;eR+=raise*(.37+.2*s1);
-    roll=.09*raise;turn+=.11*raise;
-    if(part==11.&&grip==0.){
-      float a=.48*sin(t*8.*v+ph)*raise;
-      vec2 elbow=vec2(fract(iMotion.w)>.1?.175:.215,1.14);
-      p.xy=rot2(p.xy-elbow,a)+elbow;n.xy=rot2(n.xy,a);
+  if(act==13.){
+    // Kneel on the padded knees, toes down behind. The working palm sweeps
+    // a patch of floor while the other hand braces, then both rise to rest.
+    float rest=phrase(u,vec4(.47,.586,.681,.763));
+    float sweep=sin(t*4.68*v+ph)*(1.-rest);
+    hL=.218;hR=.218;kL=2.002;kR=2.002;dy=-.415;
+    bend=1.393+.051*sweep-.548*rest;
+    twist=.102*sweep;turn=.154*glance;nod=.286+.23*rest;
+    if(freeHand||grip==31.){
+      freeHand=true;
+      vec3 palm=al?vec3(-.226,.086,.477):vec3(.195+.073*s1,grip==31.?.157:.089,.504+.158*sweep);
+      palm.y+=.339*rest;palm.z-=.057*rest;
+      goal=toTorso(palm,vec2(0.),dy,bend,twist,0.);
+      wristPitch=bend-(grip==31.?.429:.09)+.25*rest;
+    }else{
+      bend=.78-.256*rest;sL=.9;eL=.1;sR=1.1+.35*sweep;eR=.25-.2*sweep;
     }
   }
-  if(act==16.){
-    turn=.5*glance;twist=.38*turn;nod=.11+.12*s1;
-    float point=smoothstep(.52,.96,sin(t*.8*v+ph));
-    sR+=point*1.18;eR+=point*.49;
+  if(act==14.){
+    float raise=phrase(u,vec4(.037,.184,.517,.703));
+    float answer=phrase(u,vec4(.681,.77,.841,.982));
+    float flutter=sin(t*8.15*v+ph);
+    float wave=energy*raise+.64*answer;
+    goal=mix(vec3(side*.239,.884,.075),vec3(side*(.297+.173*flutter),1.795+.056*s1,.151),side==hand?wave:.274*answer);
+    sR+=2.43*raise;eR+=raise*(.37+.2*s1);
+    roll=.125*hand*raise;turn+=.11*raise;
+    weight.x-=hand*.068*raise;nod=.173*answer-.083*raise;smile=.95;brow=.78*raise;
   }
   if(act==18.){pos=mix(iA.xyz,iB.xyz,liftY(t,iC.y,iB.w));}
   if(act==23.){pos=mix(iA.xyz,iB.xyz,fract(t/iB.w+iC.y));sR=.75;eR=.5;}
   if(act==24.){hL=.55+.1*s1;hR=.35-.1*s1;kL=.8;kR=.6-.1*s1;sL=.9+.2*s1;sR=1.-.2*sin(t*.9+ph);eL=.7;eR=.8;out_=.22;pos+=.07*vec3(sin(t*.37+ph),1.3*sin(t*.51+ph*2.),sin(t*.29+ph));}
-  if(act==20.){float k=sin(t*2.2*v+ph);bend=.35+.2*k;sL=.95+.3*k;sR=.85-.3*k;eL=.4;eR=.4;hL=.5;hR=-.3;kL=.5;kR=.25;dy=-.07;}
+  if(act==20.){
+    float pull=fract(u*3.),strain=phrase(pull,vec4(.177,.488,.57,.86));
+    float grab=phrase(pull,vec4(.012,.139,.264,.478));
+    float front=side==hand?1.-strain:strain;
+    goal=vec3(side*.121,1.125+.127*strain,.161+.292*front);
+    bend=.318+.135*grab-.413*strain;
+    turn=.112*hand*grab;nod=-.19*grab+.105*strain;
+    weight=vec2(hand*(strain-.5)*.136,.072*grab-.12*strain);
+    stagger=.178*hand;dy=-.061-.068*grab;
+    twist=hand*(.183-.368*strain);sL=.85+.3*strain;sR=.95-.3*strain;eL=.4;eR=.4;
+  }
   if(act==21.){float w=t*1.1*v+ph;pos.xz+=vec2(sin(w)*1.6,cos(w*1.37)*1.1);yaw+=.7*sin(w*1.1);float h=pow(max(0.,sin(t*2.3+ph)),6.);sR=.6+1.7*h;eR=.7;hL=.4*sin(t*6.+ph);hR=-hL;kL=.4;kR=.4;bend=.2;dy=-.04+.05*h;}
   // Match hand positions to objects authored in torso space. Targets are
   // wrist centres. The elbow flexes before the shoulder rotates into place.
-  bool al=part==2.||part==10.,ar=part==3.||part==11.||part==17.;
   vec3 target=vec3(0.);
-  if(grip==1.||grip==2.||grip==3.){
+  if(grip==1.||grip==2.||grip==3.||grip==23.){
     target=vec3(.196,1.083,.315);
     if(grip==2.){
-      target=vec3(.134,1.11,.302);
-      nod=-.44+.035*s1;turn*=.23;
+      float read=phrase(u,vec4(.045,.15,.652,.789));
+      float trace=phrase(u,vec4(.284,.42,.497,.58));
+      vec3 lift=vec3(0.,.142*read,.032*read);
+      if(part==13.)p+=lift;
+      target=vec3(.134,1.11,.302)+lift;
+      if(ar){target.x-=.132*trace;target.y+=.058*trace;}
+      nod=-.167-.279*read+.035*s1;turn=.285*hand*(1.-read)+.071*sin(8.*u*6.2831853);
+      twist*=.43;brow=.51*trace;
     }
-    if(grip==3.){target=vec3(.172,1.091,.39);bend*=.13;roll*=.16;}
+    if(grip==3.){
+      target=vec3(.172,1.091,.39);bend*=.13;roll*=.16;
+      float level=dy*.65;
+      target.y-=level;if(part==13.)p.y-=level;
+    }
+    if(grip==23.&&act==4.){
+      float swipe=sin(t*3.91*v+ph)*phrase(u,vec4(.023,.132,.649,.78));
+      vec3 scrub=vec3(.195*swipe,-.061,.053*swipe);
+      if(part==13.)p+=scrub;
+      target=vec3(side*.119,1.144,.308)+scrub;
+      twist=.182*swipe;weight.x=.056*swipe;bend=.235;nod=-.23;
+    }
     twist*=.5;
   }else if(grip==4.){
-    float read=smoothstep(-.6,.25,sin(t*.9*v+ph));
-    if(ar)target=vec3(.097,1.18+.15*read,.295);
+    float read=phrase(u,vec4(.03,.176,.546,.678));
+    float tap=phrase(u,vec4(.213,.348,.439,.534));
+    if(ar)target=vec3(.097,1.139+.221*read,.294);
+    if(al)target=mix(vec3(-.212,.901,.051),vec3(.073,1.374,.332+.014*sin(t*14.)),tap);
     nod=mix(nod,-.39,read);turn=mix(turn,.17,read);
   }else if(grip==5.||grip==15.){
     sR=-.12+.115*sw;eR=.22;
   }else if(grip==6.){
-    if(ar)target=vec3(.303,.903-dy,-.18);
-    twist*=.1;roll*=.2;bend=0.;
+    if(ar)target=vec3(.303-weight.x,.903-dy,-.18-weight.y);
+    twist=0.;roll=0.;bend=0.;
   }else if(grip==7.||grip==8.){
     if(ar||grip==7.)target=grip==7.?vec3(.2,1.798,.046):vec3(.286,1.59,.015);
     turn*=.37;nod*=.26;twist*=.4;bend*=.22;
   }else if(grip==9.||grip==10.){
-    float raise=grip==10.?1.:smoothstep(-.05,.58,sin(t*.93*v+ph));
+    float raise=grip==10.?1.:phrase(u,vec4(.14,.293,.578,.72));
     if(part==13.)p.yz+=vec2(.367*raise,.052*raise);
     target=grip==10.?vec3(.078,1.608,.186):vec3(.095,1.208+.367*raise,.177+.052*raise);
-    nod=mix(-.27,0.,raise);twist=.26*glance;turn=.045*glance;
+    nod=mix(-.27,0.,raise);twist=.32*glance;turn=.045*glance;
+    brow=.48*raise;
   }else if(grip==12.){
-    twist=.42*sin(t*2.7*v+ph);bend=.025;roll=0.;
-    target=al?vec3(-.105,1.26,.25):vec3(-.04,1.034,.353);
+    // Pivot through a pair of overlapping sweeps. The brush stays on the
+    // floor while the hands follow two actual points on its handle.
+    float brush=sin(t*2.7*v+ph)*(.59+.41*phrase(u,vec4(.012,.108,.586,.82)));
+    float yawBrush=.551*brush;
+    vec3 offset=vec3(.043*brush,.01,.042*s1);
+    twist=.231*brush;bend=.108+.065*s1;roll=.047*brush;
+    weight.x=.085*brush;dy=-.056;nod=-.271;
+    vec3 contact=al?vec3(-.091,1.168,.301):vec3(-.053,1.021,.358);
+    yawR(contact,yawBrush);
+    target=toTorso(contact+offset,weight,dy,bend,twist,roll);
+    if(part==13.){yawR(p,yawBrush);yawR(n,yawBrush);p+=offset;part=14.;}
   }else if(grip==13.){
     target=al?vec3(-.173,1.15,.282):vec3(-.104,.997,.375);
   }else if(grip==16.&&ar){
-    target=vec3(.207,1.095+.025*s1,.31);
+    float sip=phrase(u,vec4(.206,.392,.512,.707));
+    target=mix(vec3(.207,1.095+.025*s1,.31),vec3(.017,1.491,.115),sip);
+    propTilt=.57*sip;
+  }else if(grip==24.&&ar){
+    float toss=phrase(fract(u*4.),vec4(.125,.356,.418,.769))*energy;
+    target=vec3(.164,1.084+.139*toss,.282+.086*toss);
+    propTilt=-.093+.426*toss;
+  }else if(grip==25.||grip==26.){
+    vec3 bar=grip==25.?vec3(side*.229,.843,.36):vec3(side*.206,.837,.114);
+    bend=grip==25.?.393:.361;twist=0.;roll*=.38;dy-=.017;
+    target=toTorso(bar,weight,dy,bend,twist,roll);
+  }else if(grip==27.){
+    float handOver=sin(18.849556*u+(al?0.:3.141593));
+    vec3 pull=vec3(.195,1.069,al?.306+.102*handOver:.438+.099*handOver);
+    if(part==13.){p.x+=.097;part=14.;}
+    target=toTorso(pull,weight,dy,bend,twist,roll);
+  }
+  if(grip==16.){
+    float sip=phrase(u,vec4(.206,.392,.512,.707));
+    nod=mix(nod,.073,sip);turn*=1.-sip;
   }
   if(grip==17.||grip==18.){
     bool cello=grip==18.;
@@ -1119,43 +1325,62 @@ void poseP(inout vec3 p,inout vec3 n){
     target=vec3(.155+.072*sin(beat*1.3+ph+(al?0.:1.8)),1.294+.022*play,.458);
     twist=.046*glance;roll=.022*s1;
   }
+  if((act==2.||act==5.)&&((part>=4.&&part<=9.)||part==15.||part==16.)){
+    // A seat shift changes the thigh angle while the feet remain planted.
+    float ankleL=hL-kL,ankleR=hR-kR;
+    hL=acos(clamp((.87+dy-.42*cos(ankleL))/.45,-1.,1.));kL=hL-ankleL;
+    hR=acos(clamp((.87+dy-.42*cos(ankleR))/.45,-1.,1.));kR=hR-ankleR;
+  }
   if(mv){
-    if((part>=4.&&part<=7.)||part==15.||part==16.)walkLeg(p,n,part,gait,moving,dy);
+    if((part>=4.&&part<=7.)||part==15.||part==16.)walkLeg(p,n,part,gait,moving,dy,pivot);
     if(part==8.||part==9.){
       float hem=clamp(1.-p.y/.93,0.,1.);
       p.x+=.028*hem*sw;p.y-=dy*hem;
       p.z+=.04*hem*sin(gait*6.2831853)*moving;
     }
+  }else if(planted){
+    if((part>=4.&&part<=7.)||part==15.||part==16.){
+      bool right=part==5.||part==7.||part==16.;
+      plantLeg(p,n,part,dy,(right?stagger:-stagger)-weight.y);
+    }
+    if(part==8.||part==9.)p.y-=dy*clamp(1.-p.y/.93,0.,1.);
   }else{
-    if(part==15.||part==16.)part-=9.;
+    if(part==15.||part==16.){
+      if(act==7.)joint(p,n,vec2(.068,0.),-1.08);
+      if(act==13.)joint(p,n,vec2(.06,0.),.213);
+      if(seated&&act!=17.)joint(p,n,vec2(.06,0.),part==15.?kL-hL:kR-hR);
+      part-=9.;
+    }
     if(part==6.)joint(p,n,vec2(.48,0.),-kL); if(part==7.)joint(p,n,vec2(.48,0.),-kR);
     if(part==4.||part==6.)joint(p,n,vec2(.93,0.),hL); if(part==5.||part==7.)joint(p,n,vec2(.93,0.),hR);
     float hA=(hL+hR)*.5,kA=(kL+kR)*.5;
     if(act==9.){hA=0.;kA=0.;if(part==9.)p.z+=.05*hL*(1.-p.y*2.);}
     if(part==9.)joint(p,n,vec2(.48,0.),-kA); if(part==8.||part==9.)joint(p,n,vec2(.93,0.),hA);
+    if(act==13.&&(part==8.||part==9.))p.y=max(p.y,.009-dy);
   }
   if(grip==18.&&part>=4.&&part<=7.){
     float legs=clamp((.93-position.y)/.45,0.,1.);
     p.x+=sign(position.x)*.209*legs;p.z-=.086*legs;
   }
-  if(al||ar){
-    float shoulder=al?sL:sR,elbow=al?eL:eR,side=al?-1.:1.;
+  if((al||ar)&&freeHand&&goal.y>0.){
+    reachArm(p,n,part,side,side*hx,goal,wristPitch);
+  }else if(al||ar){
+    float shoulder=al?sL:sR,elbow=al?eL:eR;
     float spread=side*out_*.56;
     if(target.y>0.){
       vec2 reach=vec2(1.42-target.y,target.z);
       elbow=2.*acos(clamp(length(reach)/.56,.31,1.));
       shoulder=atan(reach.y,reach.x)-.5*elbow;
-      spread=(al&&grip!=21.?-abs(target.x):target.x)-side*(fract(iMotion.w)>.1?.175:.215);
+      spread=(al&&grip!=21.&&grip!=12.&&grip!=23.&&grip!=27.&&grip!=4.?-abs(target.x):target.x)-side*hx;
     }else if(ar&&(grip==5.||grip==15.))spread=.083;
     if((grip==21.||grip==22.)&&(part==10.||part==11.)&&position.y<.89){
-      float hx=side*(fract(iMotion.w)>.1?.175:.215);
-      p.x-=hx;yawR(p,-side*1.57);yawR(n,-side*1.57);p.x+=hx;
+      p.x-=side*hx;yawR(p,-side*1.57);yawR(n,-side*1.57);p.x+=side*hx;
       float press=.5+.5*sin(t*12.*v+ph+position.z*134.);
       p.z-=.011*press*(1.-smoothstep(.76,.828,position.y));
       joint(p,n,vec2(.86,0.),1.586+(grip==21.?bend:0.)-shoulder-elbow);
     }
     if(part==17.){
-      joint(p,n,vec2(.86,0.),bend-shoulder-elbow+(grip==4.?.71:0.));
+      joint(p,n,vec2(.86,0.),bend-shoulder-elbow+(grip==4.?.71:propTilt));
       part=11.;p.x+=spread;
     }else p.x+=spread*clamp((1.42-position.y)/.56,0.,1.);
     if(part==10.||part==11.)joint(p,n,vec2(1.14,0.),elbow);
@@ -1172,9 +1397,18 @@ void poseP(inout vec3 p,inout vec3 n){
     float flap=.38*sin(t*3.55*v+ph)*sign(position.x);
     p.z+=.26;yawR(p,flap);yawR(n,flap);p.z-=.26;part=13.;
   }
+  if(part==25.){
+    p.y+=(.005*brow+.0014*s1)*(fract(iMotion.w*4.)>.1?1.17:1.);part=1.;
+  }else if(part==26.){
+    float talk=speaking*(.48+.52*sin(16.7*t*v+ph));
+    p.y+=(.004*smile*min(1.,abs(position.x)*40.)-.004*talk)*(fract(iMotion.w*4.)>.1?1.17:1.);
+    p.y+=clamp(position.y-1.562,-.006,.006)*.78*talk;
+    part=1.;
+  }
   if(part==12.){
     float blink=act==8.?0.:smoothstep(.005,.033,abs(fract(t*.27*v+iC.y)-.5));
-    p.y=1.628+(p.y-1.628)*mix(.09,1.,blink);
+    float eye=fract(iMotion.w*4.)>.1?1.64976:1.628;
+    p.y=eye+(p.y-eye)*mix(.09,1.,blink);
     p.x+=.0022*glance*blink;part=1.;
   }
   if(part==1.){
@@ -1185,23 +1419,49 @@ void poseP(inout vec3 p,inout vec3 n){
     joint(p,n,vec2(.93,0.),-bend);yawR(p,twist);yawR(n,twist);
     p.xy=rot2(p.xy-vec2(0.,.93),roll)+vec2(0.,.93);n.xy=rot2(n.xy,roll);
   }
-  if(part!=14.)p.y+=dy;
+  if(part!=14.){
+    p.y+=dy;
+    if(mv||planted){
+      bool support=(part>=4.&&part<=9.)||part==15.||part==16.;
+      p.x+=weight.x*(support?smoothstep(.094,.93,position.y):1.);
+      p.z+=weight.y;
+    }
+  }
   if(flat_>.5){p=vec3(p.x,-p.z*1.,p.y-1.);n=vec3(n.x,-n.z,n.y);}      // swimming, face down
   if(flat_<-.5){p=vec3(p.x,p.z,-p.y+.9);n=vec3(n.x,n.z,-n.y);}        // lying on the back
   if(act==24.){float r=iC.w*6.2831853+.12*s1,c=cos(r),q=sin(r);vec2 w=vec2(p.x,p.y-.95);p.xy=vec2(w.x*c-w.y*q,w.x*q+w.y*c)+vec2(0.,.95);n.xy=vec2(n.x*c-n.y*q,n.x*q+n.y*c);}
   p*=iC.z;yawR(p,yaw);yawR(n,yaw);p+=pos;
-  if(cutAway(pos+vec3(0.,.15,-.05)))p=vec3(0.,-999.,0.);
+  // Remove a whole foreground figure when the portrait plane would cut through it.
+  bool foreground=false;
+  if(uPortraitDepth>0.){
+    vec3 centre=pos+vec3(0.,sheerF(pos)+(abs(flat_)>.5?.14:.88)*iC.z,0.);
+    foreground=-(viewMatrix*vec4(centre,1.)).z<uPortraitDepth;
+  }
+  if(foreground||cutAway(pos+vec3(0.,.15,-.05)))p=vec3(0.,-999.,0.);
 }`;
 
+export const portraitDepth = { value: 0 };
 const matMan = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .8 }), {
   id: 'man', interior: 1, noclip: 1, cap: false, side: THREE.FrontSide, metal: 0,
-  vHead: HEAD + 'varying vec3 vRp;varying vec3 vCl;',
-  vNormal: `vec3 objectNormal=vec3(normal); vec3 pp=position; poseP(pp,objectNormal);
-    { float s=floor(aP.y+.5); vColor=s<.5?iC0:s<1.5?iC1:s<2.5?iC2:s<3.5?iC3:s<4.5?color:iC4; }`,
+  vHead: 'uniform float uPortraitDepth;\n' + HEAD + 'varying vec3 vRp;varying vec4 vCl;',
+  vNormal: `vec3 objectNormal=vec3(normal); vec3 pp=position;
+    bool child=fract(iMotion.w*4.)>.1;
+    if(aP.x==1.||aP.x==12.||aP.x==25.||aP.x==26.){
+      // Vary jaw width, cheek fullness and profile with the original instance seed.
+      float chin=1.-smoothstep(1.51,1.61,position.y);
+      pp.x*=1.+.085*(iC.w-.5)+.12*chin*(fract(iC.w*11.3)-.5);
+      pp.z*=1.+.074*(fract(iC.w*8.15)-.5);
+    }
+    if(child&&(aP.x==1.||aP.x==12.||aP.x==25.||aP.x==26.)){
+      vec3 anchor=vec3(0.,1.5,0.);
+      pp=anchor+(pp-anchor)*1.17;
+    }
+    poseP(pp,objectNormal);
+    { float s=floor(aP.y+.5); vColor=color*(s<.5?iC0:s<1.5?iC1:s<2.5?iC2:s<3.5?iC3:s<4.5?vec3(1.):iC4); }`,
   vBegin: 'vec3 transformed=pp;',
   // Only bit zero of aM.z belongs to the outfit. The kit packs other data above it.
-  vPost: 'vMt=vec3(aM.x,aM.y,0.);vRp=position;vCl=vec3(aP.y,mod(aM.z,2.),iC.w);',
-  fHead: `uniform float uPick;varying vec3 vRp;varying vec3 vCl;
+  vPost: 'vMt=vec3(aM.x,aM.y,0.);vRp=position;vCl=vec4(aP.y,mod(aM.z,2.),iC.w,child?2.:step(.1,fract(iMotion.w)));',
+  fHead: `varying vec3 vRp;varying vec4 vCl;
     float hm(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
     float nm(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.-2.*f);return mix(mix(hm(i),hm(i+vec2(1.,0.)),f.x),mix(hm(i+vec2(0.,1.)),hm(i+vec2(1.,1.)),f.x),f.y);}`,
   // cloth: soft creases and a weave; some plain clothes are striped, checked or spotted
@@ -1217,7 +1477,7 @@ const matMan = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
       }
       if(vCl.y>.5){
         float s=vCl.z,sx=vRp.x*sign(vRp.z+.0001),w=max(.0001,fw*.65),m=0.;
-        vec3 lt=diffuseColor.rgb*1.16+vec3(.135,.119,.10);
+        vec3 lt=diffuseColor.rgb*1.16+vec3(.081,.071,.061);
         if(s<.16)m=1.-smoothstep(.0065-w,.0065+w,abs(fract(vRp.y/.045)-.5)*.045);
         else if(s<.28)m=.7*(1.-smoothstep(.002-w,.002+w,abs(fract(sx/.024)-.5)*.024));
         else if(s<.40){
@@ -1225,14 +1485,33 @@ const matMan = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughn
           m=.1+.4*dot(smoothstep(.0125-w,.0125+w,crossLines),vec2(1.));
         }else if(s<.50){
           vec2 g=vec2(sx,vRp.y)/.04;g.x+=.5*mod(floor(g.y),2.);
-          m=1.-smoothstep(.21-w*25.,.21+w*25.,length(fract(g)-.5));
+          m=1.-smoothstep(.145-w*25.,.145+w*25.,length(fract(g)-.5));
         }
         diffuseColor.rgb=mix(diffuseColor.rgb,lt,m*kp);
       }
     }
-    if(vCl.x>4.5&&kp>0.)diffuseColor.rgb*=1.+(nm(vec2(vRp.x*160.,vRp.y*24.+vRp.z*24.))-.5)*.5*kp;
-    if(vCl.x>1.5&&vCl.x<2.5&&kp>0.&&vRp.y>1.45){float ch=(1.-smoothstep(.0,.034,length(vec2(abs(vRp.x)-.05,vRp.y-1.588))))*step(.03,vRp.z);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.08,.80,.76),ch*.6*kp);}}`, fEmit: 'totalEmissiveRadiance+=diffuseColor.rgb*.05;',
-  uniforms: { uPick: { value: -1 } }
+    if(vCl.x>4.5&&kp>0.){
+      vec2 lock=vec2(vRp.x*148.+vRp.y*32.+vRp.z*37.,vRp.y*22.);
+      float fibre=nm(lock+nm(lock*.27)*2.);
+      diffuseColor.rgb*=1.+(fibre-.48)*.53*kp;
+    }
+    if(vCl.x>1.5&&vCl.x<2.5&&kp>0.&&vRp.y>1.47){
+      vec2 q=vec2(abs(vRp.x),vRp.y);
+      float warmth=(1.-smoothstep(.009,.036,length(q-vec2(.055,1.594))))*smoothstep(.045,.085,vRp.z);
+      float eye=(1.-smoothstep(.004,.024,length(q-vec2(.039,1.631))))*step(.06,vRp.z);
+      vec3 skin=diffuseColor.rgb;
+      skin*=1.+vec3(.15,-.21,-.18)*warmth*kp;
+      skin*=1.-.18*eye*kp;
+      skin*=.84+.16*smoothstep(1.48,1.544,vRp.y);
+      if(vCl.w>1.5&&fw<.004){
+        vec2 g=vRp.xy*vec2(123.,164.)+vCl.z*57.;
+        float freckle=smoothstep(.72,.83,hm(floor(g)))*(1.-smoothstep(.10,.31,length(fract(g)-.5)));
+        skin*=1.-.43*freckle*warmth*(1.-smoothstep(.001,.004,fw));
+      }
+      diffuseColor.rgb=skin;
+    }
+  }`, fEmit: 'totalEmissiveRadiance+=diffuseColor.rgb*.05;',
+  uniforms: { uPortraitDepth: portraitDepth }
 });
 matMan.side = THREE.FrontSide;
 
@@ -1288,14 +1567,17 @@ function travel(t, p) {
 
 // One grip per tool. Motion parameters are calculated once for each person
 // and shared by all three LODs, without consuming any scene randomness.
+import { fitEquipment, pairSpeakers, recordMotion } from './performance.js';
+export { actionDetail, actionSample } from './performance.js';
 const grips = {
-  basket: 1, crate: 1, towel: 1, shell: 1, musket: 1, fan: 1, rope: 1,
+  basket: 1, crate: 1, towel: 23, shell: 1, musket: 1, fan: 1, rope: 27,
   book: 2, paper: 2, letter: 2, clipboard: 2, quill: 2, laptop: 22,
   tray: 3, mobile: 4, bag: 5, case: 5, lamp: 5, lantern: 5, suitcase: 6,
   load: 7, jar: 8, camera: 9, glasses: 10, hammer: 11, mallet: 11, pick: 11,
-  broom: 12, mop: 12, shovel: 13, wrench: 14, brush: 14, saw: 14, trowel: 14,
+  broom: 12, mop: 12, shovel: 13, wrench: 14, brush: 31, saw: 30, trowel: 14,
   cane: 15, spear: 15, trident: 15, flag: 15, halberd: 15, staff: 15, balloon: 15,
-  glass: 16, mug: 16, pan: 16, violin: 17, fiddle: 17, cello: 18, accordion: 19, trumpet: 20
+  glass: 16, mug: 16, pan: 24, violin: 17, fiddle: 17, cello: 18, accordion: 19, trumpet: 20,
+  trolley: 25, barrow: 26, headset: 29
 };
 // Furniture has already been instanced. Read the actual keyboard heights and
 // offsets so the same animation also fits scaled upright pianos on other decks.
@@ -1309,14 +1591,16 @@ function keyboardCentres(scene) {
       keys.push(new THREE.Vector3(0, grand ? .88 : .74, grand ? .78 : .32).applyMatrix4(matrix));
     }
   }
+  keys.partners = pairSpeakers(people, ACT);
   return keys;
 }
 function motionParams(p, out, keyboards = []) {
-  const narrow = p.body === 'woman' || p.body === 'dress' ? .25 : 0;
+  const narrow = (p.body === 'woman' || p.body === 'dress' ? .25 : 0) + (ROLE[p.role]?.[2] === 'kid' ? .0625 : 0);
   if (p.act === ACT.play && !p.tool) for (const key of keyboards) {
     const x = key.x - p.x, z = key.z - p.z, c = Math.cos(p.yaw), s = Math.sin(p.yaw);
     const depth = (x * s + z * c) / p.scale, side = (x * c - z * s) / p.scale, height = (key.y - p.y) / p.scale;
     if (depth > .27 && depth < .75 && Math.abs(side) < .33 && height > .5 && height < 1.07) {
+      recordMotion(p, ACT, null, null, 0, true);
       out.push(side, height, depth, 21 + narrow);
       return;
     }
@@ -1324,16 +1608,19 @@ function motionParams(p, out, keyboards = []) {
   const h = turnTime(p.T), length = Math.hypot(p.to[0] - p.x, p.to[2] - p.z) / p.scale;
   const speed = 2 * length / (p.T * (1 - 3 * h));
   const stride = Math.min(1.33, .6 + .51 * speed);
-  out.push(h, stride, Math.min(length / stride, .72 * p.T * (1 - 3 * h)), (grips[p.tool] || 0) + narrow);
+  const route = [h, stride, Math.min(length / stride, .72 * p.T * (1 - 3 * h))];
+  recordMotion(p, ACT, keyboards.partners?.get(p), route, speed);
+  out.push(...route, (grips[p.tool] || 0) + narrow);
 }
 const geos = {}, p0 = l => l[0];
 export function buildPeople(scene) {
+  for (const p of people) fitEquipment(p, ACT);
   const B2 = new Map(), keyboards = keyboardCentres(scene);
   for (const p of people) {
     // Isolate keyboard players from the larger crowd with the same outfit,
     // so the nearby hands can resolve to fingers when the piano is in view.
     const pianist = p.act === ACT.play && !p.tool;
-    const cx = (p.x + p.to[0]) / 2, cy = (p.y + p.to[1]) / 2, k = `${p.body}|${p.hat}|${p.extra}|${p.tool}|${Math.floor((cx + 1000) / M.crowd[0])},${Math.floor((cy + 1000) / M.crowd[1])}${Math.min(p.z, p.to[2]) > M.cut.def + 1.2 ? 'F' : ''}${pianist ? 'K' : ''}`;
+    const cx = (p.x + p.to[0]) / 2, cy = (p.y + p.to[1]) / 2, k = `${p.body}|${p.hat}|${p.extra}|${p.tool || (p.act === ACT.eat ? 'spoon' : '')}|${Math.floor((cx + 1000) / M.crowd[0])},${Math.floor((cy + 1000) / M.crowd[1])}${Math.min(p.z, p.to[2]) > M.cut.def + 1.2 ? 'F' : ''}${pianist ? 'K' : ''}`;
     if (!B2.has(k)) B2.set(k, []);
     B2.get(k).push(p);
   }
@@ -1356,12 +1643,12 @@ export function buildPeople(scene) {
     g.boundingSphere = box.getBoundingSphere(new THREE.Sphere()); g.boundingSphere.radius += 6;
     const m = new THREE.Mesh(g, matMan); m.receiveShadow = true;
     // a far-off stand-in sharing the same per-person data
-    const lk = 'far|' + p0(list).body + '|' + (['none', 'bun', 'long', 'bob', 'wide'].includes(p0(list).hat) ? p0(list).hat : 'hat'), ls = geos[lk] || (geos[lk] = figureLow(...lk.split('|').slice(1)));
+    const lk = 'far|' + p0(list).body + '|' + (['none', 'bun', 'long', 'bob', 'wide', ...BEAST, 'top', 'toque', 'helm', 'helmet', 'cap', 'peak', 'crown', 'elf', 'conical', 'hard', 'cone'].includes(p0(list).hat) ? p0(list).hat : 'hat'), ls = geos[lk] || (geos[lk] = figureLow(...lk.split('|').slice(1)));
     const f = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'normal', 'color', 'aM', 'aP']) f.setAttribute(a, ls.attributes[a]); for (const a in g.attributes) if (a[0] === 'i') f.setAttribute(a, g.attributes[a]);
     f.setIndex(ls.index); f.instanceCount = list.length; f.boundingSphere = g.boundingSphere; const lo = new THREE.Mesh(f, matMan); lo.receiveShadow = true; lo.visible = false;
     // and a close-up one, cut out only when somebody comes that near
     const near = () => { const nk = 'near|' + gk, ns = geos[nk] || (geos[nk] = figure(...gk.split('|'), 1)), n = new THREE.InstancedBufferGeometry(); for (const a of ['position', 'normal', 'color', 'aM', 'aP']) n.setAttribute(a, ns.attributes[a]); for (const a in g.attributes) if (a[0] === 'i') n.setAttribute(a, g.attributes[a]); n.setIndex(ns.index); n.instanceCount = list.length; n.boundingSphere = g.boundingSphere; const u = new THREE.Mesh(n, matMan); u.receiveShadow = true; scene.add(u); return u; };
-    scene.add(m, lo); out.push({ hi: m, lo, near, s: g.boundingSphere, z0: box.min.z - 1, x0: box.min.x - 1, x1: box.max.x + 1 });
+    scene.add(m, lo); out.push({ hi: m, lo, near, list, s: g.boundingSphere, z0: box.min.z - 1, x0: box.min.x - 1, x1: box.max.x + 1 });
   }
   return { meshes: out, kinds: Object.keys(geos).length };
 }

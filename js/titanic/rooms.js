@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { put, slab, one, B, timber } from '../kit.js';
 import { C } from '../props.js';
+import { swimmingBath } from './bath.js';
 import { person, filling, settle, posOf } from '../people.js';
 import { Y, BULK, hb, rnd, rr, pick, lerp, lightRoom, fireGlow, clamp } from './form.js';
 import { CASE, STAIR, STAIR2, LIFT } from './ship.js';
@@ -50,7 +51,7 @@ class Room {
   put(n, x, z, ry = 0, tint = null, s = 1, dy = 0) { if (this.ok(x, z)) put(n, x, this.t + dy, z, ry, tint, s, { zone: this.zone }); return this; }
   hang(n, x, z) { if (this.ok(x, z)) put(n, x, this.y + this.h - .05, z, 0, null, 1, { zone: this.zone }); }
   back(n, x, h = 0, tint = null, dz = .3, s = 1) { return this.put(n, x, this.z0 + .06 + dz, 0, tint, s, h); }   // against the far wall
-  p(role, x, z, o = {}) { if (!this.ok(x, z, .3)) return null; if (o.to) { const [tx, tz] = o.to; if (!this.ok(tx, tz, .3)) return null; o = { ...o, to: [tx, this.t, tz] }; }
+  p(role, x, z, o = {}) { if (!this.ok(x, z, .3)) return null; if (o.to) { const [tx, tz] = o.to; if (!this.ok(tx, tz, .3)) return null; o = { ...o, to: [tx, this.t + (o.dy ?? 0), tz] }; }
     if (!o.hat && this.deck !== 'boat' && (role === 'gent' || role === 'gent2' ? rnd() < .93 : role === 'man3' && rnd() < .55)) o = { ...o, hat: 'none' };   // hats off indoors
     return person(role, x, this.t + (o.dy || 0), z, { where: this.name, ...o }); }
   walk(role, x0, z0, x1, z1, o = {}) { return this.p(role, x0, z0, { act: 'walk', to: [x1, z1], ...o }); }
@@ -312,8 +313,9 @@ function fDeck() {
   cabins('F', 60, 75.6, -6.35, 7, -1, 'third', 2.7); cabins('F', 60, 75.6, 6.35, 7, 1, 'third', 2.7); corridors('F', 60, 75.6, 'third', 3); cabins('F', 27, 60, 6.35, 7, 1, 'third', 2.7, 'Stewards’ cabin'); cabins('F', -24, 27, 9.6, 4.2, 1, 'third', 2.7, 'Crew cabin');
   // swimming bath
   r = R('F', 42, 51.9, -7.6, 5, 'Swimming bath', { floor: F.tileB, wall: W.tile, light: [226, 240, 236], k: 1.05 }); const px0 = 42.9, px1 = 51.1, pz0 = -3.4, pz1 = 1.7;
-  slab(px0, r.y, pz0, px1, r.y + .82, pz1, 6, '#dfeceb', '#5f9fa8', .9, { zone: 'M' }); slab(px0 + .2, r.y + .8, pz0 + .2, px1 - .2, r.y + .85, pz1 - .2, 2, '#4fb0c4', '#63bfd0', .6, { zone: 'M' });
-  for (const [x, z] of [[px0, pz0], [px1, pz0], [px0, pz1], [px1, pz1]]) r.put('rivlamp', x, z, 0, null, 1, .8); for (let i = 0; i < 5; i++) { const z = pz1 - .7 - i * .85; r.p('swimmer', px0 + .9, z, { act: 'swim', to: [px1 - .9, z], dy: .8, must: 1 }); } r.p('swimmer', 44, 2.9, { act: 'idle', yaw: PI }); r.p('swimmer', 47.4, 2.4, { act: 'wave', yaw: PI }); r.p('attendant', 50.4, 2.9, { tool: 'towel', yaw: PI }); for (const x of [43.4, 45.2, 47, 48.8, 50.6]) r.back('door', x, 0, '#8a5a33', 0); r.put('ladder', 49.6, 1.85, 0, '#cfa24a', [1, 1, 1]);
+  for (const [x, z] of [[px0, pz0], [px1, pz0], [px0, pz1], [px1, pz1]]) r.put('rivlamp', x, z, 0, null, 1, .8);
+  swimmingBath(sceneRef, r, px0, px1, pz0, pz1);
+  r.p('swimmer', 44, 2.9, { act: 'idle', yaw: PI }); r.p('swimmer', 47.4, 2.4, { act: 'wave', yaw: PI }); r.p('attendant', 50.4, 2.9, { tool: 'towel', yaw: PI }); for (const x of [43.4, 45.2, 47, 48.8, 50.6]) r.back('door', x, 0, '#8a5a33', 0); r.put('ladder', 49.6, 1.85, 0, '#cfa24a', [1, 1, 1]);
   // Turkish baths
   r = R('F', 34, 41.6, -7.6, 5, 'Turkish bath cooling room', { floor: F.tileG, wall: W.turk, light: [255, 180, 104], k: .9, lampAt: 'chandelier' }); r.put('fountain', 37.8, -.6); for (const [x, z, a] of [[35.4, 2, .1], [38, 2.3, 0], [40.4, 2, 0], [35.6, -3.4, 0], [39.8, -3.4, 0], [37.6, -6, 0]]) { r.put('lounger', x, z, a, '#a8462f'); if (rnd() < .85) r.p('swimmer', x + .1, z, { act: 'sleep', yaw: H, dy: .44, coat: '#f3efe2', must: 1 }); } for (const x of [34.8, 40.8]) for (const z of [-2, 3]) r.put('column', x, z, 0, '#c79a4a'); r.p('attendant', 36.8, .9, { act: 'carry', tool: 'tray', to: [40.4, .7] });
   r = R('F', 27.1, 33.9, -7.6, 5, 'Hot room and shampooing room', { floor: F.tileR, wall: W.tile, light: [255, 204, 150], k: .9 }); for (const x of [28.6, 31.8]) { r.put('lounger', x, 1.6, 0, '#e6e2d4'); r.p('swimmer', x, 1.6, { act: 'sleep', yaw: H, dy: .44 }); r.p('attendant', x + .2, .9, { act: 'work', yaw: 0 }); r.put('tub', x, -2); } r.p('swimmer', 31.8, -2, { act: 'sit', yaw: H, dy: .1 });

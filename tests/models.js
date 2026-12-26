@@ -3,7 +3,7 @@
 // Pass an array of model IDs for a shorter run. This moves the camera, pauses
 // playback and changes scenes. It never submits scores or changes preferences.
 import { ORDER } from '../js/list.js';
-import { posOf } from '../js/people.js';
+import { ACT, actionSample, posOf } from '../js/people.js';
 
 const el = id => document.getElementById(id);
 const finite = p => [p.x, p.y, p.z].every(Number.isFinite);
@@ -21,6 +21,16 @@ export async function checkModels(ids = ORDER) {
     check(a.D.tour.every(n => a.places.some(p => p.name === n)), 'missing stop');
     check(a.places.every(finite), 'invalid camera destination');
     check(a.people.length > 0, 'empty crowd');
+    check(a.spotlight?.camera.every(Number.isFinite) && !el('spot').hidden, 'missing spotlight');
+    check(a.people.every(p => Number.isFinite(actionSample(p, 40))), 'invalid action time');
+    if (id === 'titanic') {
+      const level = a.people.filter(p => p.act === ACT.swim ||
+        (p.act === ACT.walk && ['greaser', 'engineer'].includes(p.role) && /boiler room|engine room/i.test(p.where)));
+      check(level.some(p => p.act === ACT.swim) && level.every(p => Math.abs(p.y - p.to[1]) < .001),
+        'swimmer or catwalk route changes height');
+      check(a.people.some(p => /staircase/i.test(p.where) && Math.abs(p.y - p.to[1]) > 1),
+        'staircase routes flattened');
+    }
     const rigs = new Set();
     for (const m of a.scene.children) {
       if (!m.material?.modelUniforms?.rigId) continue;
@@ -37,6 +47,17 @@ export async function checkModels(ids = ORDER) {
       check(a.scene.children.every(m => m.matrixWorld.elements.every(Number.isFinite)), 'invalid transform');
       check(a.S.t === t, 'clock advanced while paused');
     }
+    el('spot').click();
+    check(!el('nearby').hidden && !a.S.sel, 'missing nearby button');
+    el('nearby').click();
+    const nearby = a.S.sel;
+    check(nearby && a.S.follow === nearby && !el('portrait').hidden, 'failed to meet a nearby person');
+    el('another').click();
+    check(a.S.sel && a.S.sel !== nearby && a.S.follow === a.S.sel, 'failed to switch subjects');
+    const label = el('portrait').textContent;
+    el('portrait').click();
+    check(el('portrait').textContent !== label, 'failed to change framing');
+    el('cardx').click();
     el('byAction').click();
     const actions = [...el('list').querySelectorAll('button')];
     check(actions.length > 0, 'no action shortcuts');

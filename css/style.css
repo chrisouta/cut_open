@@ -242,3 +242,18 @@ progress{width:100%;height:10px;appearance:none;-webkit-appearance:none;border:0
 }
 /* Avoid incorrectly occluding the top strip of the WebGL canvas on mobile Chromium. */
 #bar{background-color:rgb(20 23 26/.98)}
+
+/* A shortcut to the working scene and a small set of portrait controls. */
+#more #spot{color:#ffda8b}
+#more #spot:hover{background:#463824}
+#cardb{flex-wrap:wrap}
+#cardb button{padding-inline:13px}
+#cardb #portrait,#cardb #nearby{background:#8c2c22}
+@media(max-width:760px),(max-height:540px){
+  #cardb{gap:5px}
+  #cardb button{padding-inline:8px;font-size:14px;flex:auto}
+}
+@media(max-height:540px) and (min-width:520px){
+  #models{width:min(342px,calc(100% - 360px))}
+  #cardb button{font-size:13px;padding-inline:5px}
+}

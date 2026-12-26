@@ -7,8 +7,10 @@ import './props.js';
 import './props2.js';
 import { groups, buildAll, stats, resetKit } from './kit.js';
 import { rooms } from './plan.js';
-import { buildPeople, people, posOf, ROLE, count, ACT, resetPeople } from './people.js';
+import { actionDetail, portraitDepth, buildPeople, people, posOf, ROLE, count, ACT, resetPeople } from './people.js';
 import { buildWorld, E } from './world.js';
+import { buildSpotlight } from './spotlight.js';
+import { contactShadows } from './ground.js';
 import { animateProps } from './motion.js';
 import { finishMap } from './finishes.js';
 import { Post } from './post.js';
@@ -20,6 +22,7 @@ import * as extras from './extras.js';
 import * as sound from './sound.js';
 import * as hunt from './hunt.js';
 
+let spotlight, contacts;
 let D = null, cur = null, world = null, PL = [], TOUR = [], ALL = [], DECKS = [];
 
 const $ = id => document.getElementById(id), root = document.documentElement;
@@ -83,6 +86,7 @@ function clear() {
   }
   for (const r of resources) r.dispose();
   renderer.renderLists.dispose();
+  spotlight = contacts = null;
   world = null;
   resetKit(); resetPeople(); seaClear(); rooms.length = 0; S.crowd = [];
 }
@@ -97,8 +101,8 @@ async function build(entry) {
   const [mod, more, dug, digger] = await Promise.all([entry[4](), MORE.has(entry[0]) ? import(`./more/${entry[0]}.js`) : null, ...DIG.has(entry[0]) ? [import(`./dig/${entry[0]}.js`), import('./digger.js')] : []]), extras = c => { dug?.default(c); more?.default(c); }; D = mod.default; clear(); setModel(D.form);
   const steps = [...D.steps,
     ['Hanging the pictures', () => { dressAll(scene, entry[0], D.dress, extras, D.form, D.world); }],
-    ['Carrying in the furniture', () => { finishLight(); buildAll(scene); animateProps(scene); }],
-    ['Sending everyone to work', () => { S.crowd = buildPeople(scene).meshes; }],
+    ['Carrying in the furniture', () => { finishLight(); spotlight = buildSpotlight(scene, entry[0]); $('spot').hidden = !spotlight; buildAll(scene); animateProps(scene); }],
+    ['Sending everyone to work', () => { S.crowd = buildPeople(scene).meshes; contacts = contactShadows(scene, people); }],
     ['Setting the model on its stand', () => { world = buildWorld(scene, D.world); if (!scene.environment) { const pm = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment(); scene.environment = pm.fromScene(room, .04).texture; room.dispose(); pm.dispose(); } }]];
   for (let i = 0; i < steps.length; i++) { await say(steps[i][0], 5 + i / steps.length * 85); await steps[i][1](scene); }
   await say(D.start || 'Switching on the lights', 94);
@@ -195,13 +199,15 @@ function fillList() {
   const prompt = T(listActions ? 'Find an action or person' : 'Find a place or a person');
   $('q').placeholder = $('ql').textContent = prompt;
   if (listActions) {
-    const samples = new Map();
+    const samples = new Map(), scores = new Map();
     for (const p of people) {
       const action = doing(p);
       if (!action || !q && p.act === ACT.idle && action === WHAT.idle) continue;
-      if (q && ![action, T(action + '.'), actName[p.act], called(p), p.name, T(p.name), p.where, T(p.where)].join(' ').toLowerCase().includes(q)) continue;
-      const prev = samples.get(action);
-      if (!prev || !shown(prev) && shown(p)) samples.set(action, p);
+      if (q && ![action, actionText(p), actName[p.act], called(p), p.name, T(p.name), p.where, T(p.where)].join(' ').toLowerCase().includes(q)) continue;
+      // A face in three-quarter view and an unobstructed path make a better first example.
+      const score = (shown(p) ? 4 : 0) + (p.name ? .54 : 0) + Math.cos(p.yaw) +
+        (p.z > M.cut.def - 3 ? .5 : 0) - (p.z < M.cut.min ? 1 : 0);
+      if (score > (scores.get(action) ?? -Infinity)) { samples.set(action, p); scores.set(action, score); }
     }
     if (!samples.size && !q && people.length) samples.set(WHAT.idle, people[0]);
     if (!samples.size) {
@@ -210,14 +216,17 @@ function fillList() {
       L.append(empty);
     }
     for (const [action, p] of samples) {
-      const b = btn(T(action + '.').replace(/[。.]$/, ''), [T(p.name || ROLE[p.role][0]), T(p.where)].filter(Boolean).join(' · '), () => {
+      const b = btn(actionText(p), [T(p.name || ROLE[p.role][0]), T(p.where)].filter(Boolean).join(' · '), () => {
         openFind(false);
-        meet(p, true);
-        follow(true);
+        meet(p, true, true);
       });
       L.append(b);
     }
     return;
+  }
+  if (spotlight && (!q || [spotlight.name, T(spotlight.name), T('Spotlight')].join(' ').toLowerCase().includes(q))) {
+    head('Spotlight');
+    L.append(btn(T(spotlight.name), '', visitSpotlight));
   }
   if (!q) { for (const [g] of PL) { head(g); ALL.filter(p => p.g === g).forEach(p => L.append(btn(T(p.name), '', () => { go(p); openFind(false); }))); } return; }
   const pl = ALL.filter(p => [p.name, p.g, T(p.name), T(p.g)].join(' ').toLowerCase().includes(q));
@@ -230,18 +239,53 @@ function fillList() {
 }
 $('q').addEventListener('input', fillList);
 
+let closeUp = false, framedCard = false;
 let cardIs = ['', '', ''];   // in English, or a function that puts the sentence together
-const cardText = () => { ['cardh', 'cardw', 'cardn'].forEach((k, i) => { const v = cardIs[i], t = typeof v === 'function' ? v() : T(v || ''); $(k).textContent = t; if (i) $(k).hidden = !t; }); $('follow').textContent = T(S.follow ? 'Stop following' : 'Follow'); $('tour').textContent = T(S.tour >= 0 ? 'End the tour' : 'Take the tour'); };
-function card(h, w, n, o = {}) { if (!o.person) S.sel = null; $('card').scrollTop = 0; cardIs = [h, w, n]; $('follow').hidden = !o.person; $('follow').setAttribute('aria-pressed', 'false'); $('next').hidden = !o.tour; $('card').hidden = false; cardText(); }
+const cardText = () => { ['cardh', 'cardw', 'cardn'].forEach((k, i) => { const v = cardIs[i], t = typeof v === 'function' ? v() : T(v || ''); $(k).textContent = t; if (i) $(k).hidden = !t; }); $('portrait').textContent = T(closeUp ? 'Wide view' : 'Close-up'); $('follow').textContent = T(S.follow ? 'Stop following' : 'Follow'); $('tour').textContent = T(S.tour >= 0 ? 'End the tour' : 'Take the tour'); };
+function card(h, w, n, o = {}) {
+  if (!o.person) S.sel = null;
+  closeUp = !!o.close;
+  // Direct taps should leave the scene under the pointer. Only a guided
+  // camera move needs to reserve more room for the information card.
+  framedCard = !!o.framed;
+  $('card').scrollTop = 0;
+  cardIs = [h, w, n];
+  $('follow').hidden = $('portrait').hidden = !o.person;
+  $('another').hidden = !o.person || people.length < 2;
+  $('nearby').hidden = !o.spot || !people.length;
+  $('follow').setAttribute('aria-pressed', 'false');
+  $('next').hidden = !o.tour;
+  $('card').hidden = false;
+  cardText();
+  offset();
+}
 const here = n => n ? () => F(n === 1 ? '{n} person here now.' : '{n} people here now.', { n }) : '';
-const closeCard = () => { $('card').hidden = true; $('follow').setAttribute('aria-pressed', 'false'); S.follow = null; S.sel = null; S.tour = -1; cardText(); };
+const closeCard = () => { $('card').hidden = true; $('follow').setAttribute('aria-pressed', 'false'); S.follow = null; S.sel = null; S.tour = -1; closeUp = framedCard = false; cardText(); offset(); };
 $('cardx').addEventListener('click', closeCard);
 const deckName = r => { const d = DECKS.find(d => d.id === r.deck); return d ? d.name : D.deckNames?.[r.deck] || (r.deck === 'lorlop' ? 'Lower orlop deck' : ''); };
 
-function go(p, tour = false) { if (!tour) S.tour = -1; S.follow = null; if (S.deck != null || S.stop != null) setDeck(null, false); setCut(p.cut ?? M.cut.def); flyTo(V(p.x, p.y + sheer(p.x, p.y), p.z), p.d, p.az, p.el, tour ? 2.6 : 1.9); card(p.name, tour ? () => F('Stop {a} of {b}', { a: S.tour + 1, b: TOUR.length }) : p.g, p.note, { tour }); }
+function go(p, tour = false) { if (!tour) S.tour = -1; S.follow = null; if (S.deck != null || S.stop != null) setDeck(null, false); setCut(p.cut ?? M.cut.def); flyTo(V(p.x, p.y + (p.flat ? 0 : sheer(p.x, p.y)), p.z), p.d, p.az, p.el, tour ? 2.6 : 1.9); card(p.name, tour ? () => F('Stop {a} of {b}', { a: S.tour + 1, b: TOUR.length }) : p.g, p.note, { tour, spot: p === spotlight, framed: true }); }
+
+function visitSpotlight() {
+  if (!spotlight) return;
+  openFind(false);
+  hunt.show(false);
+  go(spotlight);
+}
+$('spot').addEventListener('click', visitSpotlight);
+$('nearby').addEventListener('click', () => {
+  const { x, y, z } = spotlight;
+  let best, least = Infinity;
+  for (const p of people) {
+    const q = posOf(p, S.t);
+    const score = Math.hypot(q.x - x, (q.y - y) * 1.5, q.z - z) + (p.tool ? 0 : 4) + (Math.cos(p.yaw) < 0 ? 3 : 0);
+    if (score < least) { best = p; least = score; }
+  }
+  if (best) meet(best, true, true);
+});
 // where to put the cut so a room's front wall is out of the way
 const openCut = (r, z = -1e9) => clamp(Math.max(Math.min(M.cut.def, r.z1 - Math.min(.5, (r.z1 - r.z0) * .2)), z), r.z0 + .4, M.cut.max - 1.5);
-function goRoom(r) { S.follow = null; S.tour = -1; if (S.deck != null || S.stop != null) setDeck(null, false); const x = (r.x0 + r.x1) / 2; setCut(r.z0 > M.cut.def ? r.z1 - .5 : openCut(r)); const y = r.y + 1.2; flyTo(V(x, y + sheer(x, y), Math.min(r.z1, S.cut) - 1.5), clamp((r.x1 - r.x0) * 1.5, 9, 40), 6, 10); const n = people.filter(p => p.where === r.name).length; card(r.name, deckName(r), here(n)); }
+function goRoom(r) { S.follow = null; S.tour = -1; if (S.deck != null || S.stop != null) setDeck(null, false); const x = (r.x0 + r.x1) / 2; setCut(r.z0 > M.cut.def ? r.z1 - .5 : openCut(r)); const y = r.y + 1.2; flyTo(V(x, y + sheer(x, y), Math.min(r.z1, S.cut) - 1.5), clamp((r.x1 - r.x0) * 1.5, 9, 40), 6, 10); const n = people.filter(p => p.where === r.name).length; card(r.name, deckName(r), here(n), { framed: true }); }
 // Use the same moving origin and cut planes as the person shader, before deck curvature.
 function visibleAt(q) {
   const b = U.uIs.value, y = q.y + .15, z = q.z - .05;
@@ -252,25 +296,58 @@ function visibleAt(q) {
 const shown = p => visibleAt(posOf(p, S.t));
 const lying = p => p.act === ACT.sleep || p.act === ACT.swim;
 const focusPoint = (p, q = posOf(p, S.t)) => {
-  const h = lying(p) ? .15 : [ACT.sit, ACT.eat, ACT.play].includes(p.act) ? .75 : .95;
-  q.y += sheer(q.x, q.y) + h * p.scale;
+  const h = lying(p) ? .15 : p.act === ACT.scrub ? .47 :
+    [ACT.sit, ACT.eat, ACT.play, ACT.type, ACT.row].includes(p.act) ? .68 : .95;
+  q.y += sheer(q.x, q.y) + (h + (closeUp && S.sel === p && !lying(p) ? .21 : 0)) * p.scale;
   return q;
 };
 const WHAT = { idle: 'Standing about', walk: 'On the move', sit: 'Sitting', shovel: 'Shovelling', work: 'Hard at work', eat: 'At the table', esc: 'Riding the escalator', float: 'Floating', carry: 'Carrying something', swim: 'Swimming lengths', sleep: 'Fast asleep', dance: 'Dancing', fiddle: 'Playing the violin', row: 'Rowing', climb: 'Climbing a ladder', scrub: 'Scrubbing', wave: 'Waving', push: 'Wheeling a load', look: 'Keeping watch', ride: 'Taking exercise', lift: 'Riding the lift', play: 'Playing music', haul: 'Heaving away', racket: 'Playing squash', type: 'At the controls' };
 const actName = Object.fromEntries(Object.entries(ACT).map(([k, v]) => [v, k]));
-const doing = p => p.tool === 'book' && p.act === ACT.sit ? 'Reading' : p.tool === 'pipe' ? 'Having a smoke' : p.tool === 'broom' ? 'Sweeping' : p.tool === 'paper' ? 'Reading the paper' : p.tool === 'mobile' ? 'Looking at a phone' : p.tool === 'camera' ? 'Taking photographs' : WHAT[actName[p.act]];
-function meet(p, travel) {
-  S.tour = -1; S.sel = p; S.follow = null; const role = ROLE[p.role][0];
-  card(p.name || role, p.where, p.note || doing(p) + '.', { person: true });
-  if (travel) {
-    if (S.deck != null || S.stop != null) setDeck(null, false);
-    const q = focusPoint(p), r = roomAt(q);
-    setCut(r && !r.open ? openCut(r, q.z + .7) : q.z > M.cut.def - .6 ? q.z + 1 : M.cut.def);
-    flyTo(q, 9, 14, 13);
-  }
+const basicAction = p => p.tool === 'book' && p.act === ACT.sit ? 'Reading' : p.tool === 'pipe' ? 'Having a smoke' : p.tool === 'broom' ? 'Sweeping' : p.tool === 'paper' ? 'Reading the paper' : p.tool === 'mobile' ? 'Looking at a phone' : p.tool === 'camera' ? 'Taking photographs' : WHAT[actName[p.act]];
+const doing = p => actionDetail(p) || basicAction(p);
+const actionText = p => actionDetail(p) ? T(actionDetail(p)) : T(basicAction(p) + '.').replace(/[。.]$/, '');
+
+function meet(p, travel, close = false) {
+  S.tour = -1; S.sel = p; S.follow = null;
+  card(p.name || ROLE[p.role][0], () => [T(p.where), actionText(p)].filter(Boolean).join(' · '), p.note || '', { person: true, close, framed: travel });
+  if (travel) framePerson(p, close);
 }
+
+function framePerson(p, close) {
+  if (S.deck != null || S.stop != null) setDeck(null, false);
+  const q = focusPoint(p), r = roomAt(q);
+  const margin = (lying(p) ? 1.2 : .85) * p.scale;
+  const cut = r && !r.open ? openCut(r, q.z + margin) : Math.max(q.z + margin, M.cut.def);
+  setCut(close ? Math.min(cut, q.z + margin + .4) : cut);
+  const yaw = Math.atan2(Math.sin(p.yaw), Math.cos(p.yaw)) * 180 / Math.PI;
+  const az = lying(p) ? 8 : p.act === ACT.ride ? 56 : clamp(yaw * .66, -64, 64);
+  // A portrait should keep the face and both hands above the information card.
+  const phone = innerWidth <= 760 && !landscape();
+  const headroom = phone ? Math.max(.39, ($('card').offsetTop - 63) / innerHeight) : .68;
+  const d = lying(p) ? 6.4 : Math.max(4.85, 3.2 / headroom);
+  flyTo(q, close ? Math.max(3.2, d * p.scale) : 9, close ? az : 14, close ? (lying(p) ? 24 : p.act === ACT.scrub ? 14 : 6) : 13, 1.3, close && !lying(p));
+  if (close) follow(true);
+}
+$('portrait').addEventListener('click', () => {
+  if (!S.sel) return;
+  closeUp = !closeUp;
+  framedCard = true;
+  offset();
+  framePerson(S.sel, closeUp);
+  cardText();
+});
+$('another').addEventListener('click', () => {
+  if (!S.sel) return;
+  const p = S.sel, action = doing(p);
+  const peers = people.filter(o => doing(o) === action);
+  const pool = peers.length > 1 ? peers : people;
+  const next = pool[(pool.indexOf(p) + 1) % pool.length], tracking = !!S.follow;
+  meet(next, true, closeUp);
+  if (!closeUp && tracking) follow(true);
+});
 function follow(on) {
   S.follow = on ? S.sel : null;
+  if (on && !framedCard) { framedCard = true; offset(); }
   $('follow').setAttribute('aria-pressed', !!S.follow);
   cardText();
   if (S.follow) {
@@ -332,7 +409,19 @@ let scale = 1, slow = 0, fast = 0, W = 0, H = 0;
 function resize() { wake(); const w = innerWidth, h = innerHeight, pr = Math.min(devicePixelRatio || 1, small ? 1.75 : 2) * scale; W = w; H = h; renderer.setPixelRatio(pr); renderer.setSize(w, h, false); post.size(Math.max(2, w * pr | 0), Math.max(2, h * pr | 0)); cam.aspect = w / h; offset(); }
 const landscape = () => innerHeight <= 540 && innerWidth >= 520;
 const side = () => landscape() ? 116 : innerWidth > 760 ? 150 : 0;   // room taken by the deck list
-function offset() { cam.setViewOffset(innerWidth, innerHeight, -side() / 2, innerWidth <= 760 && !landscape() ? Math.min(87, innerHeight * .115) : $('bar').offsetHeight * .4, innerWidth, innerHeight); cam.updateProjectionMatrix(); }
+function offset() {
+  // A paused view also needs a fresh depth buffer when a card opens or closes.
+  wake();
+  const portrait = innerWidth <= 760 && !landscape(), reading = framedCard && !$('card').hidden;
+  let dx = -side() / 2, dy = portrait ? Math.min(87, innerHeight * .115) : $('bar').offsetHeight * .4;
+  if (reading) {
+    if (landscape()) dx += $('card').offsetWidth * .5;
+    else if (portrait) { dx = 22; dy = (innerHeight - $('card').offsetTop - 59) / 2; }
+    else dy = Math.min(innerHeight * .155, (innerHeight - $('card').offsetTop) * .48);
+  }
+  cam.setViewOffset(innerWidth, innerHeight, dx, dy, innerWidth, innerHeight);
+  cam.updateProjectionMatrix();
+}
 addEventListener('resize', resize);
 const ez = k => k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2, day = new THREE.Color('#fff0d6'), moon = new THREE.Color('#9cb9dc');
 const near = (a, b, r, dt) => Math.abs(a - b) < .004 ? b : a + (b - a) * (1 - Math.exp(-r * dt));
@@ -351,7 +440,7 @@ function update(dt) {
   sun.color.copy(day).lerp(moon, n); sun.intensity = lerp(3.1, .30, n); hemi.intensity = lerp(.75, .06, n); scene.environmentIntensity = lerp(.42, .045, n); U.uLamp.value = lerp(.62, 1.5, n); U.uCap.value = lerp(.95, .34, n);
   settling = !!fly || S.open < 1 || S.cutNow !== S.cut || S.topNow !== top || n !== Number(S.night) || E.uSeaF.value !== sf;
   post.mOut.uniforms.uBl.value = lerp(.42, 1.1, n); post.mBright.uniforms.k.value = lerp(1.35, .7, n); post.mOut.uniforms.uEx.value = lerp(1, 1.15, n);
-  D.update?.(S.t, elapsed); seaTick(S.t); world.update(cam);
+  D.update?.(S.t, elapsed); seaTick(S.t); spotlight?.tick(S.t); world.update(cam);
   // camera
   if (fly) { fly.k = Math.min(1, fly.k + dt / fly.sec); const k = ez(fly.k); cam.position.lerpVectors(fly.a, fly.b, k); ctl.target.lerpVectors(fly.ta, fly.tb, k); cam.position.addScaledVector(V(0, .35, 1), Math.sin(k * Math.PI) * Math.min(28, fly.ta.distanceTo(fly.tb) * .22)); if (fly.k >= 1) fly = null; }
   if (S.follow) {
@@ -366,7 +455,19 @@ function update(dt) {
     }
   }
   const Bd = M.bounds; ctl.target.x = clamp(ctl.target.x, -Bd.x, Bd.x); ctl.target.y = clamp(ctl.target.y, Bd.y0, Bd.y1); ctl.target.z = clamp(ctl.target.z, -Bd.z, Bd.z); ctl.update(); if (cam.position.y < Bd.y0 - 1) cam.position.y = Bd.y0 - 1;
-  const dist = cam.position.distanceTo(ctl.target); root.classList.toggle('near', dist < (D.nearAt || 130)); sound.mix(clamp(1.15 - dist / (D.nearAt || 130), 0, 1), S.paused); cam.near = clamp(dist * .05, .14, 60); cam.far = 2600; cam.updateProjectionMatrix();
+  const dist = cam.position.distanceTo(ctl.target); root.classList.toggle('near', dist < (D.nearAt || 130)); sound.mix(clamp(1.15 - dist / (D.nearAt || 130), 0, 1), S.paused); cam.near = clamp(dist * .05, .14, 60);
+  // In a narrow corridor the longitudinal section alone may leave a wall
+  // between camera and subject. Trim the foreground perpendicular to the lens.
+  portraitDepth.value = 0;
+  if (closeUp && S.follow && !fly && dist < 14) {
+    const p = S.follow, q = focusPoint(p);
+    const reach = p.act === ACT.swim ? .77 : lying(p) || p.act === ACT.push ? 1.38 : p.tool || p.act === ACT.scrub ? .91 : .72;
+    const depth = q.sub(cam.position).dot(tmp.subVectors(ctl.target, cam.position)) / dist;
+    cam.near = Math.max(cam.near, depth - reach * p.scale);
+    portraitDepth.value = Math.min(depth - .31 * p.scale, cam.near + .46);
+  }
+  cam.far = 2600;
+  cam.updateProjectionMatrix();
   { const c = cam.position, W = D.world, wet = W.draft && Math.abs(c.x) < W.x - 1 && c.z > W.z + 1 && c.z < E.uSeaF.value && c.y < W.draft - .2; post.mOut.uniforms.uWet.value = wet ? 1 : 0; post.mOut.uniforms.uNight.value = n; }
   // only draw what can be seen
   const zc = U.uCut.value, xa = U.uX0.value, xb = U.uX1.value, gone = g => g.z0 > zc && g.x0 > xa && g.x1 < xb;   // lies wholly in the part that is cut away
@@ -375,16 +476,18 @@ function update(dt) {
   // close-up figures for the nearest groups only, up to a couple of hundred people at a time
   let cuts = small ? 3 : 6, left = small ? 76 : 220;
   const by = S.crowd;
+  contacts?.(S.t, cam.position, by, visibleAt);
   for (const c of by) {
     c.q = cam.position.distanceTo(c.s.center);
     c.d = c.q - c.s.radius;
     c.nr = false;
+    c.focus = !!S.sel && c.list.includes(S.sel);
   }
-  const ns = by.filter(c => !gone(c) && c.d < (small ? 12 : 18)).sort((a, b) => a.q - b.q);
+  const ns = by.filter(c => (c.focus || !gone(c)) && c.d < (small ? 12 : 18)).sort((a, b) => b.focus - a.focus || a.q - b.q);
   for (const c of ns) {
     if (left < 0) break;
     const n = c.hi.geometry.instanceCount;
-    if (n > left + (small ? 24 : 60)) continue;
+    if (!c.focus && n > left + (small ? 24 : 60)) continue;
     if (!c.ul) {
       if (cuts-- <= 0) { wake(); continue; }
       c.ul = c.near();
@@ -470,4 +573,4 @@ addEventListener('hashchange', () => { const id = location.hash.slice(1); if (LI
 }
 
 // for anyone tinkering in the console
-window.app = { hunt, roomAt, posOf: p => { const q = posOf(p, S.t); q.y += sheer(q.x, q.y); return q; }, ctl, S, U, E, M, scene, cam, people, rooms, groups, stats, report, count, renderer, post, setCut, setDeck, setNight, setPause, open, go: n => go(ALL.find(p => p.name === n)), goRoom: n => goRoom(rooms.find(r => r.name === n)), meet, flyTo: (x, y, z, d, az, el, s) => flyTo(V(x, y, z), d, az, el, s), update, get D() { return D; }, get places() { return ALL; } };
+window.app = { visitSpotlight, get spotlight() { return spotlight; }, hunt, roomAt, posOf: p => { const q = posOf(p, S.t); q.y += sheer(q.x, q.y); return q; }, ctl, S, U, E, M, scene, cam, people, rooms, groups, stats, report, count, renderer, post, setCut, setDeck, setNight, setPause, open, go: n => go(ALL.find(p => p.name === n)), goRoom: n => goRoom(rooms.find(r => r.name === n)), meet, flyTo: (x, y, z, d, az, el, s) => flyTo(V(x, y, z), d, az, el, s), update, get D() { return D; }, get places() { return ALL; } };
