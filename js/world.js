@@ -2,6 +2,7 @@
 // Every model uses the same stand, with the same metre scale running along its front edge.
 import * as THREE from 'three';
 import { U, GLSL_COMMON, sheer, rr, rnd, M } from './core.js';
+import { T, now } from './lang.js';
 // w.space: 1 = a planet's limb below; [x, y, z, r] = a planet of angular radius r in that direction
 let SP = [-.18, -1, -.62, 1.02];
 
@@ -19,7 +20,7 @@ float wave(vec2 p){float t=uTime;return .16*sin(p.x*.21+p.y*.13+t*.9)+.11*sin(p.
 // w: { x (half length of the block), z (back), y (underside), draft + bow + stern for ships,
 //      h (stand height), scale: {from, len, dir, step}, plate, smoke, gulls, flags }
 export function buildWorld(scene, w) {
-  const X = w.x, Z = w.z, y0 = w.y, DIR = f2(w.face || 1), h = w.h ?? 4.6, walls = [], labels = [];
+  const X = w.x, Z = w.z, y0 = w.y, DIR = f2(w.face || 1), h = w.h ?? 4.6, walls = [], labels = []; let retell = () => { };
   SP = Array.isArray(w.space) ? w.space : [-.18, -1, -.62, 1.02]; sky(scene); stand(scene);
   if (w.draft) sea(scene);
   if (w.smoke) smoke(scene, w.smoke, DIR);
@@ -54,7 +55,8 @@ export function buildWorld(scene, w) {
     pl.frustumCulled = false; scene.add(pl);
     const plate = '400 72px "League Gothic", "Arial Narrow", sans-serif', num = '600 44px "Barlow Condensed", "Arial Narrow", sans-serif';
     for (let m = 0; m <= len + .5; m += step) labels.push(label(scene, m ? String(m) : '0 m', from + dir * m, y0 - 2.05 * k, 0, 1.5 * k, num));
-    labels.push(label(scene, w.plate, 0, y0 - 3.5 * k, 0, 1.75 * k, plate)); labels.dz = 2.04 * k;
+    labels.dz = 2.04 * k; let np = null; const plateNow = () => { if (np) { scene.remove(np); np.geometry.dispose(); np.material.map.dispose(); np.material.dispose(); labels.splice(labels.indexOf(np), 1); } np = label(scene, T(w.plate), 0, y0 - 3.5 * k, 0, 1.75 * k, now() === 'en' ? plate : `600 58px "Noto Sans ${now() === 'ja' ? 'JP' : 'SC'}", "Hiragino Sans", "PingFang SC", "Yu Gothic", "Microsoft YaHei", sans-serif`); np.position.z = E.uSeaF.value + labels.dz; labels.push(np); };
+    retell = () => { plateNow(); if (now() !== 'en') document.fonts?.load(`600 58px "Noto Sans ${now() === 'ja' ? 'JP' : 'SC'}"`, T(w.plate)).then(f => { if (f.length && np?.parent) plateNow(); }).catch(() => { }); }; retell();
   }
 
   function sea(scene) {
@@ -101,7 +103,7 @@ export function buildWorld(scene, w) {
   }
 
   // walls between the camera and the ship turn to glass; the far ones stay solid
-  return { update(cam) { const c = cam.position; if (walls.length) [c.z < Z, c.x < -X, c.x > X, c.y < y0].forEach((near, i) => { walls[i].renderOrder = near ? 1.5 : 1; walls[i].material.uniforms.uA.value = near ? .45 : 1; });
+  return { retell: () => retell(), update(cam) { const c = cam.position; if (walls.length) [c.z < Z, c.x < -X, c.x > X, c.y < y0].forEach((near, i) => { walls[i].renderOrder = near ? 1.5 : 1; walls[i].material.uniforms.uA.value = near ? .45 : 1; });
     for (const m of labels) m.position.z = E.uSeaF.value + labels.dz; } };
 }
 

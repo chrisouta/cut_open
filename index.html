@@ -18,32 +18,33 @@
   <p id="sub"></p>
 </header>
 
-<nav id="models" aria-label="Choose a model">
-  <button id="prev" type="button" aria-label="Previous model"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2L2 10L10 18"/></svg></button>
+<nav id="models" data-t="aria-label" aria-label="Choose a model">
+  <button id="prev" data-t="aria-label" type="button" aria-label="Previous model"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M10 2L2 10L10 18"/></svg></button>
   <button id="all" type="button" aria-haspopup="dialog"><svg viewBox="0 0 60 22" aria-hidden="true"><path id="nowp" d=""/></svg><span><b id="nown">Models</b><small id="nowc"></small></span></button>
-  <button id="nextm" type="button" aria-label="Next model"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2L10 10L2 18"/></svg></button>
+  <button id="nextm" data-t="aria-label" type="button" aria-label="Next model"><svg viewBox="0 0 12 20" aria-hidden="true"><path d="M2 2L10 10L2 18"/></svg></button>
 </nav>
-<dialog id="gallery" aria-labelledby="galh"><header><h2 id="galh">Choose a model</h2><button id="galx" class="x" type="button" aria-label="Close">×</button></header><div id="groups"></div></dialog>
+<label id="langs"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><path d="M2 10H18M10 2C4.5 7 4.5 13 10 18C15.5 13 15.5 7 10 2Z"/></svg><span class="sr">Language, 言語, 语言</span><select id="lang"><option value="en" lang="en">English</option><option value="ja" lang="ja">日本語</option><option value="zh" lang="zh-Hans">简体中文</option></select></label>
+<dialog id="gallery" aria-labelledby="galh"><header><h2 id="galh" data-t="text">Choose a model</h2><button id="galx" data-t="aria-label" class="x" type="button" aria-label="Close">×</button></header><div id="groups"></div></dialog>
 
 <nav id="decks" aria-label="Lift off the decks"></nav>
 
-<section id="find" aria-label="Find a place or person">
-  <label for="q" class="sr">Find a place or a person</label>
-  <input id="q" type="search" placeholder="Find a place or a person" autocomplete="off">
+<section id="find" data-t="aria-label" aria-label="Find a place or person">
+  <label for="q" id="ql" data-t="text" class="sr">Find a place or a person</label>
+  <input id="q" data-t="placeholder" type="search" placeholder="Find a place or a person" autocomplete="off">
   <div id="list"></div>
 </section>
 
 <div id="tip" role="status"></div>
 
 <article id="card" hidden>
-  <button id="cardx" class="x" aria-label="Close">×</button>
+  <button id="cardx" data-t="aria-label" class="x" aria-label="Close">×</button>
   <h2 id="cardh"></h2><p id="cardw"></p><p id="cardn"></p>
-  <div id="cardb"><button id="follow">Follow</button><button id="next" hidden>Next stop</button></div>
+  <div id="cardb"><button id="follow">Follow</button><button id="next" data-t="text" hidden>Next stop</button></div>
 </article>
 
 <footer id="bar">
-  <div id="cutbox"><label for="cut" id="cutl">Cut through the hull</label><div><span>Closed</span><input id="cut" type="range" min="0" max="27" step="0.1" value="12.6"><span id="cutr">Port side</span></div></div>
-  <div id="btns"><button id="places" aria-expanded="false" aria-controls="find">Places</button><button id="night" aria-pressed="false">Night</button><button id="pause" aria-pressed="false">Pause</button><button id="tour">Take the tour</button></div>
+  <div id="cutbox"><label for="cut" id="cutl">Cut through the hull</label><div><span id="cut0" data-t="text">Closed</span><input id="cut" type="range" min="0" max="27" step="0.1" value="12.6"><span id="cutr">Port side</span></div></div>
+  <div id="btns"><button id="places" data-t="text" aria-expanded="false" aria-controls="find">Places</button><button id="night" data-t="text" aria-pressed="false">Night</button><button id="pause" data-t="text" aria-pressed="false">Pause</button><button id="tour">Take the tour</button></div>
 </footer>
 
 <div id="load"><div><h2 id="loadh">Cutaway models</h2><p id="loadt">Fetching the drawings</p><progress id="loadp" max="100" value="3"></progress></div></div>

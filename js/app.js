@@ -12,6 +12,7 @@ import { buildWorld, E } from './world.js';
 import { Post } from './post.js';
 import { dressAll, report } from './dress.js';
 import { seaTick, seaClear } from './sea.js';
+import { T, F, now, page, setLang, useModel, firstLang, keepLang } from './lang.js';
 
 // id, name, short name, silhouette (60 x 22), loader
 const LIST = [
@@ -64,11 +65,14 @@ const $ = id => document.getElementById(id), root = document.documentElement;
 const nf = n => n.toLocaleString('en-US');
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const small = Math.min(innerWidth, innerHeight) < 620 || navigator.maxTouchPoints > 1 && innerWidth < 900;
-const fail = m => { $('loadt').textContent = m; $('loadp').hidden = true; $('loadh').textContent = 'The model could not start'; };
+let failed = '', step1 = ['', ''];   // what the loading screen says, in English
+const loadText = () => { $('loadh').textContent = T(failed ? 'The model could not start' : step1[0] || 'Cutaway models'); $('loadt').textContent = T(failed || step1[1]); };
+const fail = m => { failed = m; $('loadp').hidden = true; loadText(); };
+let langReady = setLang(firstLang()).then(() => { page(); $('lang').value = now(); });
 
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas: $('view'), antialias: false, powerPreference: 'high-performance' }); }
-catch (e) { fail('This browser has 3D graphics (WebGL 2) turned off. Try another browser, or turn on hardware acceleration in its settings.'); throw e; }
+catch (e) { await langReady; fail('This browser has 3D graphics (WebGL 2) turned off. Try another browser, or turn on hardware acceleration in its settings.'); throw e; }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
 renderer.autoClear = true; renderer.info.autoReset = false;
 
@@ -99,8 +103,8 @@ const MORE = new Set(['cathedral', 'pyramid', 'jumbo', 'castle', 'mont', 'river'
 // models with rooms dug into the solid part, see digger.js
 const DIG = new Set(['mine', 'ski', 'volcano', 'collider', 'santa', 'moonbase', 'haunted', 'deep', 'nuclear', 'castle', 'tube', 'opera', 'himeji', 'mont', 'museum', 'cathedral', 'pyramid', 'airport', 'hospital', 'aquarium', 'kowloon', 'colosseum', 'terminal', 'hoover-dam', 'empire-state', 'saturn-v', 'jumbo']);
 async function build(entry) {
-  const say = async (t, v) => { $('loadt').textContent = t; $('loadp').value = v; await tick(); await tick(); };
-  $('loadh').textContent = entry[1]; await say('Fetching the drawings', 3);
+  const say = async (t, v) => { step1 = [entry[1], t]; loadText(); $('loadp').value = v; await tick(); await tick(); };
+  failed = ''; await langReady; await useModel(entry[0]); await say('Fetching the drawings', 3);
   const [mod, more, dug, digger] = await Promise.all([entry[4](), MORE.has(entry[0]) ? import(`./more/${entry[0]}.js`) : null, ...DIG.has(entry[0]) ? [import(`./dig/${entry[0]}.js`), import('./digger.js')] : []]), extras = c => { dug?.default(c); more?.default(c); }; D = mod.default; clear(); setModel(D.form);
   const steps = [...D.steps,
     ['Hanging the pictures', () => { dressAll(scene, entry[0], D.dress, extras, D.form, D.world); }],
@@ -144,8 +148,8 @@ function setDeck(i, move = true) {
 
 // ---- interface ----
 function fillDecks() {
-  $('decks').setAttribute('aria-label', D.deckLabel || 'Lift off the decks');
-  $('decks').replaceChildren(...[D.whole, ...DECKS.map(d => d.name)].map((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = n; b.setAttribute('aria-pressed', String(!i)); if (i && DECKS[i - 1].low) b.className = 'low'; b.addEventListener('click', () => setDeck(i ? i - 1 : null)); return b; }));
+  $('decks').setAttribute('aria-label', T(D.deckLabel || 'Lift off the decks'));
+  $('decks').replaceChildren(...[D.whole, ...DECKS.map(d => d.name)].map((n, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = T(n); b.setAttribute('aria-pressed', String(!i)); if (i && DECKS[i - 1].low) b.className = 'low'; b.addEventListener('click', () => setDeck(i ? i - 1 : null)); return b; }));
 }
 $('cut').addEventListener('input', e => { setCut(M.cut.max - e.target.value, false); });
 const setNight = v => { S.night = v; $('night').setAttribute('aria-pressed', v); };
@@ -154,47 +158,50 @@ let nightWas = null; $('night').addEventListener('click', () => { nightWas = nul
 setNight(S.night); setPause(S.paused);
 const GROUPS = [['Ships', ['titanic', 'junk', 'victory', 'yamato', 'iowa', 'nimitz', 'ohio', 'cruise', 'river']], ['Ancient and medieval', ['pyramid', 'colosseum', 'castle', 'cathedral', 'mont', 'himeji']], ['Buildings', ['empire-state', 'opera', 'kowloon', 'tube', 'terminal', 'airport', 'stadium', 'museum', 'aquarium', 'hospital']], ['On rails, in the air and in space', ['ice', 'jumbo', 'akron', 'saturn-v', 'station', 'moonbase', 'starship']], ['Industry and science', ['hoover-dam', 'oil-platform', 'nuclear', 'mine', 'collider']], ['Just for fun', ['santa', 'volcano', 'deep', 'haunted', 'ski']]];
 const ORDER = GROUPS.flatMap(g => g[1]), icon = p => `<svg viewBox="0 0 60 22" aria-hidden="true"><path d="${p}"/></svg>`, stepTo = d => open(ORDER[(ORDER.indexOf(cur) + d + ORDER.length) % ORDER.length]);
-$('groups').append(...GROUPS.map(([g, ids]) => { const s = document.createElement('section'), h = document.createElement('h3'), d = document.createElement('div'); h.textContent = g; d.append(...ids.map(id => { const [, name, , path] = LIST.find(l => l[0] === id), a = document.createElement('a'); a.href = '#' + id; a.id = 'm-' + id; a.innerHTML = icon(path); a.append(name); a.addEventListener('click', e => { e.preventDefault(); $('gallery').close(); open(id); }); return a; })); s.append(h, d); return s; }));
+$('groups').append(...GROUPS.map(([g, ids]) => { const s = document.createElement('section'), h = document.createElement('h3'), d = document.createElement('div'); h.dataset.en = g; d.append(...ids.map(id => { const [, name, , path] = LIST.find(l => l[0] === id), a = document.createElement('a'); a.href = '#' + id; a.id = 'm-' + id; a.innerHTML = icon(path) + '<span></span>'; a.lastChild.dataset.en = name; a.addEventListener('click', e => { e.preventDefault(); $('gallery').close(); open(id); }); return a; })); s.append(h, d); return s; }));
 $('all').addEventListener('click', () => { $('gallery').showModal(); $('m-' + cur)?.focus(); }); $('galx').addEventListener('click', () => $('gallery').close()); $('gallery').addEventListener('click', e => { if (e.target === $('gallery')) $('gallery').close(); });
-$('prev').addEventListener('click', () => stepTo(-1)); $('nextm').addEventListener('click', () => stepTo(1)); $('nowc').textContent = `All ${LIST.length} models`;
+$('prev').addEventListener('click', () => stepTo(-1)); $('nextm').addEventListener('click', () => stepTo(1)); const gallery = () => { for (const e of $('groups').querySelectorAll('[data-en]')) e.textContent = T(e.dataset.en); $('nowc').textContent = F('All {n} models', { n: LIST.length }); };
 const openFind = v => { $('find').classList.toggle('open', v); $('places').setAttribute('aria-expanded', v); };
 $('places').addEventListener('click', () => openFind(!$('find').classList.contains('open')));
 
 const btn = (h, sub, fn) => { const b = document.createElement('button'); b.type = 'button'; b.append(h); if (sub) { const s = document.createElement('small'); s.textContent = sub; b.append(s); } b.addEventListener('click', fn); return b; };
 function fillList() {
-  const q = $('q').value.trim().toLowerCase(), L = $('list'), called = p => `${ROLE[p.role][0]} ${p.role} ${p.tool}`.toLowerCase(); L.replaceChildren();
-  const head = t => { const h = document.createElement('h3'); h.textContent = t; L.append(h); };
-  if (!q) { for (const [g] of PL) { head(g); ALL.filter(p => p.g === g).forEach(p => L.append(btn(p.name, '', () => { go(p); openFind(false); }))); } return; }
-  const pl = ALL.filter(p => (p.name + ' ' + p.g).toLowerCase().includes(q));
-  const pe = people.filter(p => p.name && `${p.name} ${called(p)} ${p.note}`.toLowerCase().includes(q));
+  const q = $('q').value.trim().toLowerCase(), L = $('list'), called = p => `${ROLE[p.role][0]} ${T(ROLE[p.role][0])} ${p.role} ${p.tool}`.toLowerCase(); L.replaceChildren();
+  const head = t => { const h = document.createElement('h3'); h.textContent = T(t); L.append(h); };
+  if (!q) { for (const [g] of PL) { head(g); ALL.filter(p => p.g === g).forEach(p => L.append(btn(T(p.name), '', () => { go(p); openFind(false); }))); } return; }
+  const pl = ALL.filter(p => [p.name, p.g, T(p.name), T(p.g)].join(' ').toLowerCase().includes(q));
+  const pe = people.filter(p => p.name && `${p.name} ${T(p.name)} ${called(p)} ${p.note} ${T(p.note)}`.toLowerCase().includes(q));
   const seen = new Set(), ro = people.filter(p => !p.name && called(p).includes(q) && !seen.has(p.role) && seen.add(p.role));
-  const seenR = new Set(pl.map(p => p.name.toLowerCase())), rm = rooms.filter(r => r.name.toLowerCase().includes(q) && !seenR.has(r.name.toLowerCase()) && seenR.add(r.name.toLowerCase())).slice(0, 12);
-  if (pe.length + ro.length) { head('People'); pe.forEach(p => L.append(btn(p.name, p.where, () => { meet(p, true); openFind(false); }))); ro.forEach(p => L.append(btn(ROLE[p.role][0], `${people.filter(o => o.role === p.role && called(o).includes(q)).length} ${D.aboard}`, () => { const a = people.filter(o => o.role === p.role && called(o).includes(q)), v = a.filter(shown); meet((v.length ? v : a)[Math.random() * (v.length || a.length) | 0], true); if (innerWidth < 760) openFind(false); }))); }
-  if (pl.length + rm.length) { head('Places'); pl.forEach(p => L.append(btn(p.name, '', () => { go(p); openFind(false); }))); rm.forEach(r => L.append(btn(r.name, deckName(r), () => { goRoom(r); openFind(false); }))); }
-  if (!L.children.length) { const p = document.createElement('p'); p.textContent = `No one and nowhere by that name. Try ${D.hint}.`; L.append(p); }
+  const seenR = new Set(pl.map(p => p.name.toLowerCase())), rm = rooms.filter(r => (r.name + ' ' + T(r.name)).toLowerCase().includes(q) && !seenR.has(r.name.toLowerCase()) && seenR.add(r.name.toLowerCase())).slice(0, 12);
+  if (pe.length + ro.length) { head('People'); pe.forEach(p => L.append(btn(T(p.name), T(p.where), () => { meet(p, true); openFind(false); }))); ro.forEach(p => L.append(btn(T(ROLE[p.role][0]), F('{n} ' + D.aboard, { n: people.filter(o => o.role === p.role && called(o).includes(q)).length }), () => { const a = people.filter(o => o.role === p.role && called(o).includes(q)), v = a.filter(shown); meet((v.length ? v : a)[Math.random() * (v.length || a.length) | 0], true); if (innerWidth < 760) openFind(false); }))); }
+  if (pl.length + rm.length) { head('Places'); pl.forEach(p => L.append(btn(T(p.name), '', () => { go(p); openFind(false); }))); rm.forEach(r => L.append(btn(T(r.name), T(deckName(r)), () => { goRoom(r); openFind(false); }))); }
+  if (!L.children.length) { const p = document.createElement('p'); p.textContent = F('No one and nowhere by that name. Try {x}.', { x: T(D.hint) }); L.append(p); }
 }
 $('q').addEventListener('input', fillList);
 
-function card(h, w, n, o = {}) { $('cardh').textContent = h; $('cardw').textContent = w || ''; $('cardw').hidden = !w; $('cardn').textContent = n || ''; $('cardn').hidden = !n; $('follow').hidden = !o.person; $('follow').setAttribute('aria-pressed', 'false'); $('follow').textContent = 'Follow'; $('next').hidden = !o.tour; $('card').hidden = false; }
-const closeCard = () => { $('card').hidden = true; S.follow = null; S.sel = null; S.tour = -1; $('tour').textContent = 'Take the tour'; };
+let cardIs = ['', '', ''];   // in English, or a function that puts the sentence together
+const cardText = () => { ['cardh', 'cardw', 'cardn'].forEach((k, i) => { const v = cardIs[i], t = typeof v === 'function' ? v() : T(v || ''); $(k).textContent = t; if (i) $(k).hidden = !t; }); $('follow').textContent = T(S.follow ? 'Stop following' : 'Follow'); $('tour').textContent = T(S.tour >= 0 ? 'End the tour' : 'Take the tour'); };
+function card(h, w, n, o = {}) { cardIs = [h, w, n]; $('follow').hidden = !o.person; $('follow').setAttribute('aria-pressed', 'false'); $('next').hidden = !o.tour; $('card').hidden = false; cardText(); }
+const here = n => n ? () => F(n === 1 ? '{n} person here now.' : '{n} people here now.', { n }) : '';
+const closeCard = () => { $('card').hidden = true; S.follow = null; S.sel = null; S.tour = -1; cardText(); };
 $('cardx').addEventListener('click', closeCard);
 const deckName = r => { const d = DECKS.find(d => d.id === r.deck); return d ? d.name : D.deckNames?.[r.deck] || (r.deck === 'lorlop' ? 'Lower orlop deck' : ''); };
 
-function go(p, tour = false) { if (!tour) { S.tour = -1; $('tour').textContent = 'Take the tour'; } S.follow = null; if (S.deck != null) setDeck(null, false); setCut(p.cut ?? M.cut.def); flyTo(V(p.x, p.y + sheer(p.x, p.y), p.z), p.d, p.az, p.el, tour ? 2.6 : 1.9); card(p.name, p.g, p.note, { tour }); }
+function go(p, tour = false) { if (!tour) S.tour = -1; S.follow = null; if (S.deck != null) setDeck(null, false); setCut(p.cut ?? M.cut.def); flyTo(V(p.x, p.y + sheer(p.x, p.y), p.z), p.d, p.az, p.el, tour ? 2.6 : 1.9); card(p.name, tour ? () => F('Stop {a} of {b}', { a: S.tour + 1, b: TOUR.length }) : p.g, p.note, { tour }); }
 // where to put the cut so a room's front wall is out of the way
 const openCut = (r, z = -1e9) => clamp(Math.max(Math.min(M.cut.def, r.z1 - Math.min(.5, (r.z1 - r.z0) * .2)), z), r.z0 + .4, M.cut.max - 1.5);
-function goRoom(r) { S.follow = null; S.tour = -1; if (S.deck != null) setDeck(null, false); const x = (r.x0 + r.x1) / 2; setCut(r.z0 > M.cut.def ? r.z1 - .5 : openCut(r)); const y = r.y + 1.2; flyTo(V(x, y + sheer(x, y), Math.min(r.z1, S.cut) - 1.5), clamp((r.x1 - r.x0) * 1.5, 9, 40), 6, 10); const n = people.filter(p => p.where === r.name).length; card(r.name, deckName(r), n ? `${n} ${n === 1 ? 'person' : 'people'} here now.` : ''); }
+function goRoom(r) { S.follow = null; S.tour = -1; if (S.deck != null) setDeck(null, false); const x = (r.x0 + r.x1) / 2; setCut(r.z0 > M.cut.def ? r.z1 - .5 : openCut(r)); const y = r.y + 1.2; flyTo(V(x, y + sheer(x, y), Math.min(r.z1, S.cut) - 1.5), clamp((r.x1 - r.x0) * 1.5, 9, 40), 6, 10); const n = people.filter(p => p.where === r.name).length; card(r.name, deckName(r), here(n)); }
 const shown = p => p.z < U.uCut.value && p.y < U.uTop.value;
 const WHAT = { idle: 'Standing about', walk: 'On the move', sit: 'Sitting', shovel: 'Shovelling', work: 'Hard at work', eat: 'At the table', esc: 'Riding the escalator', float: 'Floating', carry: 'Carrying something', swim: 'Swimming lengths', sleep: 'Fast asleep', dance: 'Dancing', fiddle: 'Playing the violin', row: 'Rowing', climb: 'Climbing a ladder', scrub: 'Scrubbing', wave: 'Waving', push: 'Wheeling a load', look: 'Keeping watch', ride: 'Taking exercise', lift: 'Riding the lift', play: 'Playing music', haul: 'Heaving away', racket: 'Playing squash', type: 'At the controls' };
 const actName = Object.fromEntries(Object.entries(ACT).map(([k, v]) => [v, k]));
 const doing = p => p.tool === 'book' && p.act === ACT.sit ? 'Reading' : p.tool === 'pipe' ? 'Having a smoke' : p.tool === 'broom' ? 'Sweeping' : p.tool === 'paper' ? 'Reading the paper' : p.tool === 'mobile' ? 'Looking at a phone' : p.tool === 'camera' ? 'Taking photographs' : WHAT[actName[p.act]];
 function meet(p, travel) {
-  S.tour = -1; $('tour').textContent = 'Take the tour'; S.sel = p; S.follow = null; const role = ROLE[p.role][0];
+  S.tour = -1; S.sel = p; S.follow = null; const role = ROLE[p.role][0];
   card(p.name || role, p.where, p.note || doing(p) + '.', { person: true });
   if (travel) { if (S.deck != null) setDeck(null, false); const q0 = posOf(p, S.t), r = roomAt(q0.setY(q0.y + 1 + sheer(q0.x, q0.y))); setCut(r && !r.open ? openCut(r, p.z + .7) : p.z > M.cut.def - .6 ? Math.min(M.cut.max - 1.5, p.z + 1) : M.cut.def); const q = posOf(p, S.t); q.y += .9 + sheer(q.x, q.y); flyTo(q, 9, 14, 13); }
 }
-$('follow').addEventListener('click', () => { const on = !S.follow; S.follow = on ? S.sel : null; $('follow').setAttribute('aria-pressed', on); $('follow').textContent = on ? 'Stop following' : 'Follow'; if (on) { const q = posOf(S.sel, S.t); q.y += 1 + sheer(q.x, q.y); const d = cam.position.distanceTo(ctl.target); if (d > 16) flyTo(q, 9, 14, 13); } });
-const step = () => { S.tour = (S.tour + 1) % TOUR.length; $('tour').textContent = 'End the tour'; go(ALL.find(p => p.name === TOUR[S.tour]), true); $('cardw').textContent = `Stop ${S.tour + 1} of ${TOUR.length}`; };
+$('follow').addEventListener('click', () => { const on = !S.follow; S.follow = on ? S.sel : null; $('follow').setAttribute('aria-pressed', on); cardText(); if (on) { const q = posOf(S.sel, S.t); q.y += 1 + sheer(q.x, q.y); const d = cam.position.distanceTo(ctl.target); if (d > 16) flyTo(q, 9, 14, 13); } });
+const step = () => { S.tour = (S.tour + 1) % TOUR.length; go(ALL.find(p => p.name === TOUR[S.tour]), true); };
 $('tour').addEventListener('click', () => { if (S.tour >= 0) { closeCard(); setDeck(null); } else { S.tour = -1; step(); } }); $('next').addEventListener('click', step);
 
 // ---- pointing ----
@@ -204,12 +211,12 @@ function personAt(pt, tol) { let b = null, bd = tol; for (const p of people) { i
 const cv = $('view'); let ptr = null, down = null, lastHover = 0;
 const uv = e => { const r = cv.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height]; };
 cv.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; fly = null; cv.classList.add('drag'); $('tip').style.opacity = 0; ptr = null; });
-addEventListener('pointerup', e => { cv.classList.remove('drag'); if (down && e.target === cv && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const pt = post.point(...uv(e), cam); if (pt) { const d = cam.position.distanceTo(pt), p = personAt(pt, clamp(d * .012, .5, 3)); if (p) meet(p); else { const r = roomAt(pt); if (r) { const n = people.filter(q => q.where === r.name).length, pl = ALL.find(a => a.name.toLowerCase() === r.name.toLowerCase()); S.follow = null; S.sel = null; S.tour = -1; $('tour').textContent = 'Take the tour'; card(r.name, deckName(r), pl ? pl.note : n ? `${n} ${n === 1 ? 'person' : 'people'} here now.` : ''); } } } } down = null; });
+addEventListener('pointerup', e => { cv.classList.remove('drag'); if (down && e.target === cv && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 6) { const pt = post.point(...uv(e), cam); if (pt) { const d = cam.position.distanceTo(pt), p = personAt(pt, clamp(d * .012, .5, 3)); if (p) meet(p); else { const r = roomAt(pt); if (r) { const n = people.filter(q => q.where === r.name).length, pl = ALL.find(a => a.name.toLowerCase() === r.name.toLowerCase()); S.follow = null; S.sel = null; S.tour = -1; card(r.name, deckName(r), pl ? pl.note : here(n)); } } } } down = null; });
 cv.addEventListener('pointermove', e => { if (!down && e.pointerType === 'mouse') ptr = e; }); cv.addEventListener('pointerleave', () => { ptr = null; $('tip').style.opacity = 0; });
 cv.addEventListener('wheel', () => { fly = null; }, { passive: true });
 cv.addEventListener('dblclick', e => { const pt = post.point(...uv(e), cam); if (pt) { const d = clamp(cam.position.distanceTo(pt) * .4, 6, 200), dir = cam.position.clone().sub(ctl.target).normalize(); fly = { a: cam.position.clone(), b: pt.clone().addScaledVector(dir, d), ta: ctl.target.clone(), tb: pt, k: 0, sec: calm ? .01 : .9 }; } });
-function hover() { const [x, y] = uv(ptr), pt = post.point(x, y, cam), T = $('tip'); let s = ''; if (pt) { const d = cam.position.distanceTo(pt), p = d < 120 && personAt(pt, clamp(d * .008, .4, 1.2)); if (p) s = p.name || ROLE[p.role][0]; else { const r = roomAt(pt); if (r) s = r.name; } cv.classList.toggle('hit', !!p); } T.textContent = s; T.style.opacity = s ? 1 : 0; if (s) { const w = T.offsetWidth; T.style.transform = `translate(${Math.min(innerWidth - w - 8, ptr.clientX + 14)}px,${ptr.clientY + 18}px)`; } }
-addEventListener('keydown', e => { if (e.target.matches('input')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { closeCard(); openFind(false); } if (e.key === 'n') setNight(!S.night); if (e.key === 'p') setPause(!S.paused); });
+function hover() { const [x, y] = uv(ptr), pt = post.point(x, y, cam), tip = $('tip'); let s = ''; if (pt) { const d = cam.position.distanceTo(pt), p = d < 120 && personAt(pt, clamp(d * .008, .4, 1.2)); if (p) s = T(p.name || ROLE[p.role][0]); else { const r = roomAt(pt); if (r) s = T(r.name); } cv.classList.toggle('hit', !!p); } tip.textContent = s; tip.style.opacity = s ? 1 : 0; if (s) { const w = tip.offsetWidth; tip.style.transform = `translate(${Math.min(innerWidth - w - 8, ptr.clientX + 14)}px,${ptr.clientY + 18}px)`; } }
+addEventListener('keydown', e => { if (e.target.matches('input, select')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') { closeCard(); openFind(false); } if (e.key === 'n') setNight(!S.night); if (e.key === 'p') setPause(!S.paused); });
 
 // ---- frame ----
 let scale = 1, slow = 0, fast = 0, W = 0, H = 0;
@@ -256,6 +263,17 @@ function frame(now) {
   if (frames > 40 && raw < 400) { slow = raw > 34 ? slow + 1 : Math.max(0, slow - 1); fast = raw < 19 ? fast + 1 : 0; if (slow > 25 && scale > .5) { scale = Math.max(.5, scale - .15); slow = 0; fast = -900; resize(); } else if (fast > 420 && scale < 1) { scale = Math.min(1, scale + .1); fast = 0; resize(); } }
 }
 
+// ---- words ----
+function heading() {
+  const name = (LIST.find(l => l[0] === cur) || LIST[0])[1]; document.title = T(D.title || 'Cutaway models'); $('h1').textContent = F('{x}, cut open', { x: T(name) });
+  $('sub').textContent = F(D.sub('{n}'), { n: nf(people.length) }) + (now() === 'en' ? ' ' : '') + T('Drag to turn, scroll to zoom, click anyone to meet them.'); $('view').setAttribute('aria-label', F('3D cutaway model: {x}', { x: T(name) }));
+  $('nown').textContent = T(name); $('cutl').textContent = T(D.cutLabel || 'Cut through the hull'); $('cutr').textContent = T(D.cutEnd || 'Port side');
+}
+// everything that is on the page already, once more in the language of now; the model itself stays as it is
+function retell() { page(); gallery(); loadText(); cardText(); $('tip').style.opacity = 0; if (!D || !cur) return; heading(); const on = S.deck; fillDecks(); if (on != null) $('decks').children[on + 1].setAttribute('aria-pressed', 'true'), $('decks').children[0].setAttribute('aria-pressed', 'false'); fillList(); world?.retell(); resize(); }
+$('lang').addEventListener('change', async e => { await setLang(e.target.value); keepLang(); retell(); });
+langReady = langReady.then(() => { gallery(); cardText(); });
+
 // ---- opening a model ----
 let busy = false, want = null;
 async function open(id, saved) {
@@ -263,8 +281,8 @@ async function open(id, saved) {
   const L = $('load'); L.hidden = false; L.classList.remove('done'); $('loadp').hidden = false; closeCard(); openFind(false); live = false; fly = null;
   try {
     await build(entry); cur = entry[0]; if (location.hash.slice(1) !== cur && (saved || LIST[0][0] !== cur || location.hash)) try { history.replaceState(null, '', '#' + cur); } catch { location.hash = cur; }
-    document.title = D.title || 'Cutaway models'; $('h1').textContent = `${entry[1]}, cut open`; $('sub').textContent = `${D.sub(nf(people.length))} Drag to turn, scroll to zoom, click anyone to meet them.`; $('view').setAttribute('aria-label', '3D cutaway model: ' + entry[1]); for (const a of $('groups').querySelectorAll('a')) a.id === 'm-' + cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); $('nown').textContent = entry[1]; $('nowp').setAttribute('d', entry[3]);
-    const Q = M.cut, B2 = M.bounds, sh = M.sun; $('cut').max = Q.max - Q.min; $('cut').step = (Q.max - Q.min) / 270; $('cutl').textContent = D.cutLabel || 'Cut through the hull'; $('cutr').textContent = D.cutEnd || 'Port side';
+    heading(); for (const a of $('groups').querySelectorAll('a')) a.id === 'm-' + cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'); $('nowp').setAttribute('d', entry[3]);
+    const Q = M.cut, B2 = M.bounds, sh = M.sun; $('cut').max = Q.max - Q.min; $('cut').step = (Q.max - Q.min) / 270; 
     ctl.minDistance = B2.near; ctl.maxDistance = B2.far; Object.assign(sun.shadow.camera, { left: sh.l, right: sh.r, top: sh.t, bottom: sh.b, near: sh.n ?? 20, far: sh.f ?? 380 }); sun.shadow.camera.updateProjectionMatrix(); const k = sh.k ?? 1; sun.target.position.set(...sh.at); sun.position.set(sh.at[0] + 70 * k, sh.at[1] + 120 * k, sh.at[2] + 150 * k); sun.shadow.normalBias = sh.bias ?? .12;
     if (!saved) { if (D.night && !S.night) { nightWas = false; setNight(true); } else if (!D.night && nightWas === false) { nightWas = null; setNight(false); } }   // a model may open at night, and gives the day back afterwards
     Object.assign(S, { cut: Q.def, cutNow: Q.max, deck: null, topNow: 999, t: 40, follow: null, sel: null, open: 0, tour: -1 }); fillDecks(); resize(); $('q').value = ''; fillList(); $('cut').value = Q.max - Q.def;

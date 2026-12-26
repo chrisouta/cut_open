@@ -6,6 +6,9 @@ html,body{height:100%}
 body{margin:0;background:#7fb0b8;color:var(--ink);font:16px/1.45 Barlow,"Segoe UI",sans-serif;overflow:hidden;color-scheme:dark}
 h1,h2{font-family:"League Gothic","Arial Narrow",Impact,sans-serif;font-weight:400;margin:0;line-height:1}
 button,input{font:inherit}
+:root{--ja:"Noto Sans JP","Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic",Meiryo,sans-serif;--zh:"Noto Sans SC","PingFang SC","Microsoft YaHei","Source Han Sans SC",sans-serif}
+:root:lang(ja) body,:root:lang(ja) #groups h3,:root:lang(ja) #list h3{font-family:Barlow,var(--ja)}:root:lang(zh) body,:root:lang(zh) #groups h3,:root:lang(zh) #list h3{font-family:Barlow,var(--zh)}
+:root:lang(ja) body{word-break:auto-phrase}#lang option:lang(ja){font-family:var(--ja)}#lang option:lang(zh){font-family:var(--zh)}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 #view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab;outline:0}
 #view.drag{cursor:grabbing}#view.hit{cursor:pointer}
@@ -21,6 +24,9 @@ button,input{font:inherit}
 #prev,#nextm{width:44px;justify-content:center}#prev svg,#nextm svg{width:10px;height:18px;fill:none;stroke:var(--paper);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
 #all{padding:0 14px;border-inline:1px solid var(--line)!important;width:236px;text-align:left}#all svg{width:60px;height:22px;flex:none;fill:var(--red)}
 #all b,#all small{display:block;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#all b{font-weight:600}#all small{font-size:14px;color:#c6cacb}
+#langs{position:fixed;right:24px;top:82px;display:flex;align-items:center;gap:8px;background:var(--hull);color:var(--paper);border-radius:8px;padding-left:12px;cursor:pointer}
+#langs svg{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;pointer-events:none}#langs:hover{background:#30373d}
+#lang{font:inherit;font-weight:500;color:inherit;background:none;border:0;min-height:40px;padding:0 10px 0 0;cursor:pointer;border-radius:8px}#lang option{background:var(--hull);color:var(--paper)}
 #gallery{border:0;padding:0;background:var(--hull);color:var(--paper);border-radius:14px;width:min(1080px,calc(100% - 32px));max-height:calc(100% - 48px);overflow:hidden}
 #gallery[open]{display:flex;flex-direction:column}#gallery::backdrop{background:rgb(8 20 27/.62)}
 #gallery header{display:flex;align-items:center;justify-content:space-between;padding:14px 12px 8px 28px}#gallery h2{font-size:38px}
@@ -38,7 +44,7 @@ button,input{font:inherit}
 #decks button:hover{background:#30373d}#decks button.low:hover{background:#85302a}
 #decks button[aria-pressed=true]{background:var(--paper);color:#0c1a22;font-weight:600}
 
-#find{position:fixed;right:24px;bottom:104px;width:300px;max-height:min(620px,calc(100% - 130px));display:none;flex-direction:column;background:var(--hull);color:var(--paper);border-radius:10px;overflow:hidden}
+#find{position:fixed;right:24px;bottom:104px;width:300px;max-height:min(620px,calc(100% - 234px));display:none;flex-direction:column;background:var(--hull);color:var(--paper);border-radius:10px;overflow:hidden}
 #find.open{display:flex}
 #q{width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--paper);padding:12px 16px;min-height:46px;outline-offset:-3px}
 #q::placeholder{color:#b4b9bb;opacity:1}
@@ -76,6 +82,7 @@ progress{width:100%;height:10px;appearance:none;-webkit-appearance:none;border:0
 
 @media(max-width:760px){
   #models{left:16px;right:16px;top:auto;bottom:194px;border-radius:8px}#models button{min-height:48px}#all{flex:1;width:auto}#gallery header{padding-left:22px}#groups{padding:0 12px 16px}#groups section>div{grid-template-columns:repeat(auto-fill,minmax(126px,1fr))}#groups a{padding:10px}#groups svg{width:76px;height:28px}
+  #langs{right:16px;top:12px;padding-left:10px}#lang{min-height:44px;max-width:104px}#title h1{padding-right:128px;min-height:44px}
   #title{left:16px;right:16px;top:12px;max-width:none}#title p{font-size:15px;max-width:34em}
   #decks{left:0;right:0;top:auto;bottom:141px;transform:none;width:auto;display:flex;overflow-x:auto;padding:0 16px;scrollbar-width:none;gap:4px}
   #decks button{flex:none;border-radius:8px!important;min-height:44px;padding:0 12px}
@@ -85,3 +92,5 @@ progress{width:100%;height:10px;appearance:none;-webkit-appearance:none;border:0
 }
 @media(max-height:620px) and (min-width:761px){#decks button{min-height:26px;padding:2px 12px;font-size:14px}#title p{display:none}#decks{top:84px;max-height:calc(100% - 184px);overflow-y:auto;scrollbar-width:thin}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+:root:lang(ja) :is(h1,h2){font-family:var(--ja);font-weight:800;line-height:1.2}:root:lang(zh) :is(h1,h2){font-family:var(--zh);font-weight:800;line-height:1.2}
+:root:is(:lang(ja),:lang(zh)){& #title h1{font-size:clamp(24px,2.9vw,38px)}& #title p{line-height:1.6}& #gallery h2{font-size:26px}& #card h2{font-size:21px}& #card p{line-height:1.6}& #load h2{font-size:32px}& #title p,& #card p{line-break:strict}}
