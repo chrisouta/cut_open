@@ -84,7 +84,7 @@ export function cave(name, x0, x1, y, h, cols, items, o = {}) {
 }
 
 // water on the floor of a room or a cave, from x0 to x1 measured from its left end
-export const pool = (x0, x1, dep = .5, a = [.25, .70, .80], b = [.08, .38, .52], z = [-7, 5]) => r => { const l = r.x0 + x0, q = x1 < 0 ? r.x1 + x1 : r.x0 + x1; water(C.s, l, r.y - .02, z[0], q, r.y + dep, z[1], a, b); };
+export const pool = (x0, x1, dep = .5, a = [.25, .70, .80], b = [.08, .38, .52], z = [-7, 5]) => r => { const l = r.x0 + x0, q = x1 < 0 ? r.x1 + x1 : r.x0 + x1; water(C.s, l, r.y + .05, z[0], q, r.y + dep, z[1], a, b); };
 
 // a shaft straight up and down with a ladder and somebody climbing it, or with a cage that goes up and down
 export function shaft(x, y0, y1, o = {}) {

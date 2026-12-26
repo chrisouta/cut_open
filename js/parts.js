@@ -5,6 +5,10 @@ import { patch, lerp, clamp, rr } from './core.js';
 import { poly, mover } from './shape.js';
 import { moving } from './navy.js';
 import { ROLE } from './people.js';
+import { room, cave, LOOK } from './digger.js';
+import { F, W, L } from './plan.js';
+import { STONE } from './solid.js';
+import { mesh } from './shape.js';
 const PI = Math.PI, H = PI / 2, ME = { metal: .7 }, DK = '#23272c';
 const MED = ['#e3b390', '#d49f7c', '#c98f6c', '#dba987', '#b57a55', '#8a5a3e'], MEH = ['#2b1d14', '#1b1613', '#4a3018', '#8a5a2a', '#777069'];
 Object.assign(ROLE, {   // people any place can use
@@ -72,3 +76,25 @@ export function belt(a, list, x0, x1, y, z, o = {}) {
 }
 // something that swings, turns or bobs: f(mesh, t)
 export const spin = (a, f, build, o = {}) => { const m = one(a.s, build, { mat: o.mat || matKeep }); m.frustumCulled = false; if (o.at) m.position.set(...o.at); moving.push(t => f(m, t)); return m; };
+
+// more ways to finish a room
+Object.assign(LOOK, {
+  pink: { floor: [2, '#f6dfe2', '#e8b8c4'], wall: [4, '#f0c4cc', '#f8dce0'], ceil: '#fbeef0', fr: [0, '#f1d8dc', '#e4bcc4'], light: L.warm }, mint: { floor: [2, '#eaf4ec', '#a8d4bc'], wall: [4, '#bfe0cc', '#d8efe0'], ceil: '#f0f8f2', fr: [0, '#d4e8da', '#b4d4c0'], light: L.warm },
+  sky: { floor: F.lino, wall: [4, '#a8cce4', '#c4deee'], ceil: '#e6f2fa', fr: [0, '#d0e2ee', '#b0ccde'], light: L.day }, choc: { floor: [2, '#c89a6a', '#8a5a34'], wall: [6, '#a8744a', '#7a4a2a'], ceil: '#e8d0b0', fr: [0, '#8a5a34', '#6a4226'], light: L.gold },
+  space: { floor: F.steel, wall: [0, '#c4d0d8', '#aab8c2'], ceil: '#d8e2e8', fr: [0, '#9aa8b2', '#8494a0'], light: [200, 228, 250] }, marble: { floor: [2, '#efe9dc', '#c9b894'], wall: W.marble, ceil: '#f2ecdf', fr: [0, '#e6dcc6', '#d2c4a6'], light: L.gold },
+  sand: { floor: [2, '#d8c090', '#c8ac78'], wall: [14, '#e0c894', '#ccb07a'], ceil: '#c8ac78', fr: [2, '#d2b680', '#bea068'], light: L.gold }, red: { floor: F.plank, wall: [0, '#b83a30', '#a83026'], ceil: '#7a2a22', fr: [1, '#8a2a22', '#6a1f1a'], light: L.gold },
+  green: { floor: F.parquet, wall: [4, '#4a7a5a', '#5a8a6a'], ceil: '#d8d0b8', fr: [1, '#6a4a30', '#543a24'], light: L.gold }, plaster: { floor: F.plank, wall: [0, '#efe6d2', '#e2d6bc'], ceil: '#d8c8a4', fr: [1, '#7a5636', '#5e4028'], light: L.warm },
+  iron: { floor: F.steel, wall: [9, '#7a5a4a', '#5a4236'], ceil: '#4a4440', fr: [0, '#5a504a', '#48403c'], light: [255, 180, 110] }, violet: { floor: F.carpetB, wall: [4, '#5a4a7a', '#6e5c90'], ceil: '#3a3054', fr: [1, '#4a3c64', '#3a2e50'], light: L.gold },
+  mud: { floor: [0, '#b08a5c', '#b08a5c'], wall: [0, '#c49a68', '#b48a58'], ceil: '#8a6a44', fr: [0, '#a8804e', '#947044'], light: L.gold }, wax: { floor: [0, '#e8b050', '#d89a3a'], wall: [6, '#f0c060', '#d89a34'], ceil: '#e8b048', fr: [0, '#e0a43c', '#c88a2a'], light: [255, 214, 130] }
+});
+// a whole floor from one list: [name, share of the width, look, things, note, other options]; null leaves a gap
+export function storey(y, h, x0, x1, list, o = {}) { const g = o.gap ?? .7, n = list.length, W2 = x1 - x0 - g * (n - 1), sum = list.reduce((s, q) => s + (Array.isArray(q) ? q[1] : q), 0), { gap, ...rest } = o; let x = x0; for (const q of list) { const w = W2 * (Array.isArray(q) ? q[1] : q) / sum; if (Array.isArray(q)) room(q[0], x, x + w, q[5]?.y ?? y, q[5]?.h ?? h, q[2], q[3], { ...rest, note: q[4], ...q[5] }); x += w + g; } }
+// a row of caves in the same way: [name, share, things, note, colours, other options]
+export function hollow(y, h, x0, x1, cols, list, o = {}) { const g = o.gap ?? 2.4, n = list.length, W2 = x1 - x0 - g * (n - 1), sum = list.reduce((s, q) => s + (Array.isArray(q) ? q[1] : q), 0), { gap, ...rest } = o; let x = x0; for (const q of list) { const w = W2 * (Array.isArray(q) ? q[1] : q) / sum; if (Array.isArray(q)) cave(q[0], x, x + w, q[5]?.y ?? y, q[5]?.h ?? h, q[4] || cols, q[2], { drip: 0, ...rest, note: q[3], ...q[5] }); x += w + g; } }
+// round-topped trees, firs and so on are props; this is a quick hill of them
+export const wheelOf = (r, n, col, cab) => b => { for (const z of [-1.1, 1.1]) { b.tor(r, .16, 0, 0, z, col, { seg: n * 3, ts: 5 }); b.tor(r * .84, .08, 0, 0, z, col, { seg: n * 3, ts: 4 }); for (let i = 0; i < n; i++) { const q = i * PI * 2 / n; b.bar([0, 0, z], [Math.cos(q) * r, Math.sin(q) * r, z], .07, col, { seg: 4 }); } } b.cyl(.6, .6, 3.2, 0, 0, 0, cab || '#e8b03a', { rx: H, mid: 1, seg: 14 }); };
+// a solid block of masonry with any outline in x, y: a body from z0 to z1 with coursed sides, and its cut face in the skin named
+let mN = 0; export function mass(a, pts, skin, z0, z1, ca = [.62, .59, .53], cb = [.54, .51, .46], w = 1.6, h = .8, o = {}) {
+  const sh = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))); for (const q of o.holes || []) sh.holes.push(new THREE.Path(q.map(p => new THREE.Vector2(p[0], p[1])))); const g = new THREE.ExtrudeGeometry(sh, { depth: z1 - z0, bevelEnabled: false, curveSegments: 8 }); g.translate(0, 0, z0); g.deleteAttribute('uv');
+  const v = c => c.map(x => (x * .8).toFixed(3)).join(','), m = patch(new THREE.MeshStandardMaterial({ roughness: .95 }), { hull: 1, id: 'mass' + mN++, capColor: v(ca), fColor: (o.col || STONE(ca, cb, w, h)).replace(/vF\.x(?![yz])/g, '(vF.x+vF.z)') }); const q = mesh(g, m, a.s); q.frustumCulled = false; if (skin) a.G.sheet(a.s, pts, a.skins[skin] || a.soil, z0, z1); return q;
+}
